@@ -42,6 +42,7 @@ class StatusCodeBasedLoggingFilter implements Filter {
     private final Boolean shouldPrettyPrint;
     // null to hide the headers that the log config of the request blacklists
     private final Set<String> blacklistedHeaders;
+    private final boolean skipStreamingBody;
 
     /**
      * Log to system out
@@ -70,7 +71,7 @@ class StatusCodeBasedLoggingFilter implements Filter {
      * @param matcher   The matcher for the logging to take place
      */
     public StatusCodeBasedLoggingFilter(LogDetail logDetail, PrintStream stream, Matcher<? super Integer> matcher) {
-        this(null, logDetail, stream, matcher, null);
+        this(null, logDetail, stream, matcher, null, false);
     }
 
     /**
@@ -82,7 +83,7 @@ class StatusCodeBasedLoggingFilter implements Filter {
      * @param matcher     The matcher for the logging to take place
      */
     public StatusCodeBasedLoggingFilter(LogDetail logDetail, boolean prettyPrint, PrintStream stream, Matcher<? super Integer> matcher) {
-        this(Boolean.valueOf(prettyPrint), logDetail, stream, matcher, null);
+        this(Boolean.valueOf(prettyPrint), logDetail, stream, matcher, null, false);
     }
 
 
@@ -95,10 +96,18 @@ class StatusCodeBasedLoggingFilter implements Filter {
      * @param matcher     The matcher for the logging to take place
      */
     public StatusCodeBasedLoggingFilter(LogDetail logDetail, boolean prettyPrint, PrintStream stream, Matcher<? super Integer> matcher, Set<String> blacklistedHeaders) {
-        this(Boolean.valueOf(prettyPrint), logDetail, stream, matcher, Validate.notNull(blacklistedHeaders, "Blacklisted headers cannot be null"));
+        this(Boolean.valueOf(prettyPrint), logDetail, stream, matcher, Validate.notNull(blacklistedHeaders, "Blacklisted headers cannot be null"), false);
     }
 
-    private StatusCodeBasedLoggingFilter(Boolean prettyPrint, LogDetail logDetail, PrintStream stream, Matcher<? super Integer> matcher, Set<String> blacklistedHeaders) {
+    /**
+     * @param skipStreamingBody <code>true</code> to log a placeholder instead of the body of a streaming response, so
+     *                          that logging doesn't wait for a body that may never end
+     */
+    StatusCodeBasedLoggingFilter(LogDetail logDetail, boolean prettyPrint, PrintStream stream, Matcher<? super Integer> matcher, boolean skipStreamingBody) {
+        this(Boolean.valueOf(prettyPrint), logDetail, stream, matcher, null, skipStreamingBody);
+    }
+
+    private StatusCodeBasedLoggingFilter(Boolean prettyPrint, LogDetail logDetail, PrintStream stream, Matcher<? super Integer> matcher, Set<String> blacklistedHeaders, boolean skipStreamingBody) {
         Validate.notNull(logDetail, "Log details cannot be null");
         Validate.notNull(stream, "Print stream cannot be null");
         Validate.notNull(matcher, "Matcher cannot be null");
@@ -115,6 +124,7 @@ class StatusCodeBasedLoggingFilter implements Filter {
             this.blacklistedHeaders = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             this.blacklistedHeaders.addAll(blacklistedHeaders);
         }
+        this.skipStreamingBody = skipStreamingBody;
     }
 
     public Response filter(FilterableRequestSpecification requestSpec, FilterableResponseSpecification responseSpec, FilterContext ctx) {
@@ -124,9 +134,9 @@ class StatusCodeBasedLoggingFilter implements Filter {
             RestAssuredConfig config = requestSpec.getConfig();
             boolean prettyPrint = shouldPrettyPrint != null ? shouldPrettyPrint : config == null || config.getLogConfig().isPrettyPrintingEnabled();
             Set<String> blacklistedHeaders = this.blacklistedHeaders != null ? this.blacklistedHeaders : config == null ? Collections.emptySet() : config.getLogConfig().blacklistedHeaders();
-            ResponsePrinter.print(response, response, stream, logDetail, prettyPrint, blacklistedHeaders);
+            ResponsePrinter.print(response, response, stream, logDetail, prettyPrint, blacklistedHeaders, skipStreamingBody);
             final byte[] responseBody;
-            if (logDetail == LogDetail.BODY || logDetail == LogDetail.ALL) {
+            if ((logDetail == LogDetail.BODY || logDetail == LogDetail.ALL) && !(skipStreamingBody && ResponsePrinter.isStreaming(response))) {
                 responseBody = response.asByteArray();
             } else {
                 responseBody = null;
