@@ -1,3 +1,7 @@
+Changelog next version
+----------------------
+* The OpenRewrite recipes in `rest-assured-openrewrite` now support Kotlin source files, including code using the REST Assured Kotlin DSL (`kotlin-extensions`)
+
 Changelog 7.0.0 (2026-11-27)
 ----------------------------
 * The error you get when no path engine is on the classpath now links to the path engines section of the new documentation at rest-assured.io instead of the wiki

@@ -16,11 +16,15 @@
 
 package io.restassured.openrewrite;
 
+import org.jetbrains.kotlin.cli.common.ExitCode;
+import org.jetbrains.kotlin.cli.jvm.K2JVMCompiler;
 import org.openrewrite.RecipeRun;
 import org.openrewrite.Result;
 import org.openrewrite.SourceFile;
 import org.openrewrite.java.JavaParser;
 import org.openrewrite.java.tree.J;
+import org.openrewrite.kotlin.KotlinParser;
+import org.openrewrite.kotlin.tree.K;
 import org.openrewrite.test.RecipeSpec;
 import org.openrewrite.test.TypeValidation;
 
@@ -29,13 +33,17 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.SimpleJavaFileObject;
 import javax.tools.ToolProvider;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -181,6 +189,7 @@ final class RecipeTestSupport {
             "import java.util.List;\n" +
             "import org.hamcrest.Matcher;\n" +
             "public interface ValidatableResponseOptions<T extends ValidatableResponseOptions<T, R>, R extends ResponseBody<R> & ResponseOptions<R>> {\n" +
+            "    T statusCode(int expectedStatusCode);\n" +
             "    T body(String path, Matcher<?> matcher, Object... additionalKeyMatcherPairs);\n" +
             "    T root(String rootPath);\n" +
             "    T root(String rootPath, List<Argument> arguments);\n" +
@@ -255,6 +264,7 @@ final class RecipeTestSupport {
 
     private static void defaults(RecipeSpec spec, List<Path> classpath) {
         spec.parser(JavaParser.fromJavaVersion().classpath(classpath))
+                .parser(KotlinParser.builder().classpath(classpath))
                 .afterRecipe(RecipeTestSupport::assertChangedSourcesCompile);
     }
 
@@ -268,20 +278,51 @@ final class RecipeTestSupport {
     }
 
     private static void assertChangedSourcesCompile(RecipeRun run) throws IOException {
-        List<JavaFileObject> sources = run.getChangeset().getAllResults().stream()
+        List<JavaFileObject> javaSources = run.getChangeset().getAllResults().stream()
                 .map(Result::getAfter)
                 .filter(source -> source instanceof J.CompilationUnit)
                 // Code that a search recipe marks is code to change by hand
                 .filter(source -> !source.printAll().contains("/*~~"))
                 .map(RecipeTestSupport::toJavaFileObject)
                 .collect(Collectors.toList());
-        if (sources.isEmpty()) {
-            return;
+        if (!javaSources.isEmpty()) {
+            // With the HttpClient 4 types that the changed sources may still use
+            DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
+            boolean compiles = compile(javaSources, WITH_TYPES, Files.createDirectories(OUTPUT.resolve("changed-sources")), diagnostics);
+            assertTrue(compiles, () -> "The changed sources don't compile: " + diagnostics.getDiagnostics());
         }
-        // With the HttpClient 4 types that the changed sources may still use
-        DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-        boolean compiles = compile(sources, WITH_TYPES, Files.createDirectories(OUTPUT.resolve("changed-sources")), diagnostics);
-        assertTrue(compiles, () -> "The changed sources don't compile: " + diagnostics.getDiagnostics());
+
+        List<SourceFile> kotlinSources = run.getChangeset().getAllResults().stream()
+                .map(Result::getAfter)
+                .filter(source -> source instanceof K.CompilationUnit)
+                .filter(source -> source.getSourcePath().toString().endsWith(".kt"))
+                .filter(source -> !source.printAll().contains("/*~~"))
+                .collect(Collectors.toList());
+        if (!kotlinSources.isEmpty()) {
+            compileKotlin(kotlinSources, WITH_TYPES);
+        }
+    }
+
+    private static void compileKotlin(List<SourceFile> sources, List<Path> classpath) throws IOException {
+        Path workDir = Files.createTempDirectory(OUTPUT, "changed-kotlin-");
+        Path outputDir = Files.createDirectories(workDir.resolve("classes"));
+        List<String> args = new ArrayList<>();
+        args.add("-no-stdlib");
+        args.add("-no-reflect");
+        args.add("-nowarn");
+        args.add("-classpath");
+        args.add(classpath.stream().map(Path::toString).collect(Collectors.joining(File.pathSeparator)));
+        args.add("-d");
+        args.add(outputDir.toString());
+        for (int i = 0; i < sources.size(); i++) {
+            SourceFile source = sources.get(i);
+            Path file = workDir.resolve("src-" + i + "-" + source.getSourcePath().getFileName());
+            Files.writeString(file, source.printAll(), StandardCharsets.UTF_8);
+            args.add(file.toString());
+        }
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        ExitCode exitCode = new K2JVMCompiler().exec(new PrintStream(err, true, StandardCharsets.UTF_8), args.toArray(new String[0]));
+        assertTrue(exitCode == ExitCode.OK, () -> "The changed Kotlin sources don't compile: " + err.toString(StandardCharsets.UTF_8));
     }
 
     private static Path compile(String name, String[] stubs, List<Path> classpath) {

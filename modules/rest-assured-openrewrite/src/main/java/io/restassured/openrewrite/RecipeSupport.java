@@ -17,11 +17,17 @@
 package io.restassured.openrewrite;
 
 import org.jspecify.annotations.Nullable;
+import org.openrewrite.Cursor;
 import org.openrewrite.java.JavaParser;
+import org.openrewrite.java.JavaTemplate;
 import org.openrewrite.java.tree.Expression;
 import org.openrewrite.java.tree.J;
+import org.openrewrite.java.tree.JavaSourceFile;
 import org.openrewrite.java.tree.JavaType;
 import org.openrewrite.java.tree.TypeUtils;
+import org.openrewrite.kotlin.KotlinParser;
+import org.openrewrite.kotlin.KotlinTemplate;
+import org.openrewrite.kotlin.tree.K;
 
 final class RecipeSupport {
 
@@ -46,11 +52,49 @@ final class RecipeSupport {
             "public enum NumberReturnType { FLOAT_AND_DOUBLE, BIG_DECIMAL, DOUBLE, BIG_INTEGER }"
     };
 
+    private static final String[] KOTLIN_STUBS = {
+            "package io.restassured.config\n" +
+            "enum class MultipartMode { STRICT, BROWSER_COMPATIBLE, RFC6532 }",
+            "package io.restassured.config\n" +
+            "import java.time.Duration\n" +
+            "class HttpClientConfig {\n" +
+            "    fun multipartMode(multipartMode: MultipartMode): HttpClientConfig = this\n" +
+            "    fun connectTimeout(connectTimeout: Duration): HttpClientConfig = this\n" +
+            "    fun readTimeout(readTimeout: Duration): HttpClientConfig = this\n" +
+            "    fun connectionRequestTimeout(connectionRequestTimeout: Duration): HttpClientConfig = this\n" +
+            "    fun keepResponseCookies(keepResponseCookies: Boolean): HttpClientConfig = this\n" +
+            "    fun expectContinue(expectContinue: Boolean): HttpClientConfig = this\n" +
+            "}",
+            "package io.restassured.common.config\n" +
+            "enum class NumberReturnType { FLOAT_AND_DOUBLE, BIG_DECIMAL, DOUBLE, BIG_INTEGER }"
+    };
+
     private RecipeSupport() {
     }
 
     static JavaParser.Builder<?, ?> parser() {
         return JavaParser.fromJavaVersion().dependsOn(STUBS);
+    }
+
+    static KotlinParser.Builder kotlinParser() {
+        return KotlinParser.builder().dependsOn(KOTLIN_STUBS);
+    }
+
+    static boolean isKotlin(Cursor cursor) {
+        return cursor.firstEnclosing(JavaSourceFile.class) instanceof K.CompilationUnit;
+    }
+
+    static JavaTemplate template(Cursor cursor, String code, String... imports) {
+        if (isKotlin(cursor)) {
+            return KotlinTemplate.builder(code)
+                    .imports(imports)
+                    .parser(kotlinParser())
+                    .build();
+        }
+        return JavaTemplate.builder(code)
+                .imports(imports)
+                .javaParser(parser())
+                .build();
     }
 
     /**
