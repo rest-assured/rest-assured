@@ -21,6 +21,7 @@ import org.openrewrite.test.RecipeSpec;
 import org.openrewrite.test.RewriteTest;
 
 import static org.openrewrite.java.Assertions.java;
+import static org.openrewrite.kotlin.Assertions.kotlin;
 
 class ConvertNumberReturnTypeGettersTest implements RewriteTest {
 
@@ -51,6 +52,36 @@ class ConvertNumberReturnTypeGettersTest implements RewriteTest {
                         class A {
                             boolean isBigDecimal(JsonConfig config) {
                                 return NumberReturnType.valueOf(config.numberReturnType().name()) == NumberReturnType.BIG_DECIMAL;
+                            }
+                        }
+                        """
+                )
+        );
+    }
+
+    @Test
+    void converts_getter_in_kotlin() {
+        rewriteRun(
+                kotlin(
+                        """
+                        import io.restassured.common.config.NumberReturnType
+                        import io.restassured.config.JsonConfig
+
+                        class A {
+                            fun isBigDecimal(config: JsonConfig): Boolean {
+                                val current: NumberReturnType = config.numberReturnType()
+                                return current == NumberReturnType.BIG_DECIMAL
+                            }
+                        }
+                        """,
+                        """
+                        import io.restassured.common.config.NumberReturnType
+                        import io.restassured.config.JsonConfig
+
+                        class A {
+                            fun isBigDecimal(config: JsonConfig): Boolean {
+                                val current: NumberReturnType = NumberReturnType.valueOf(config.numberReturnType().name)
+                                return current == NumberReturnType.BIG_DECIMAL
                             }
                         }
                         """

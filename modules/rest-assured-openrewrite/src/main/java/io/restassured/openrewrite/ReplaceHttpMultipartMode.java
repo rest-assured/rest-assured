@@ -21,7 +21,6 @@ import org.openrewrite.Preconditions;
 import org.openrewrite.Recipe;
 import org.openrewrite.TreeVisitor;
 import org.openrewrite.java.JavaIsoVisitor;
-import org.openrewrite.java.JavaTemplate;
 import org.openrewrite.java.MethodMatcher;
 import org.openrewrite.java.search.UsesMethod;
 import org.openrewrite.java.tree.J;
@@ -61,10 +60,10 @@ public class ReplaceHttpMultipartMode extends Recipe {
                 }
                 maybeAddImport("io.restassured.config.MultipartMode");
                 maybeRemoveImport(HTTP_MULTIPART_MODE);
-                J.MethodInvocation replaced = JavaTemplate.builder("#{any(io.restassured.config.HttpClientConfig)}.multipartMode(MultipartMode." + mode.substring(HTTP_MULTIPART_MODE.length() + 1) + ")")
-                        .imports("io.restassured.config.MultipartMode")
-                        .javaParser(RecipeSupport.parser())
-                        .build()
+                J.MethodInvocation replaced = RecipeSupport.template(
+                                getCursor(),
+                                "#{any(io.restassured.config.HttpClientConfig)}.multipartMode(MultipartMode." + mode.substring(HTTP_MULTIPART_MODE.length() + 1) + ")",
+                                "io.restassured.config.MultipartMode")
                         .apply(getCursor(), m.getCoordinates().replace(), m.getSelect());
                 return RecipeSupport.withNameAndArgumentsOf(m, replaced);
             }

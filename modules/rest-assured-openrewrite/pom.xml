@@ -99,6 +99,10 @@
             <groupId>org.openrewrite</groupId>
             <artifactId>rewrite-java</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.openrewrite</groupId>
+            <artifactId>rewrite-kotlin</artifactId>
+        </dependency>
         <!-- JavaParser.fromJavaVersion() picks the parser for the JDK it runs on -->
         <dependency>
             <groupId>org.openrewrite</groupId>
@@ -151,6 +155,12 @@
         <dependency>
             <groupId>io.rest-assured</groupId>
             <artifactId>xml-path-gpath</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.rest-assured</groupId>
+            <artifactId>kotlin-extensions</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
