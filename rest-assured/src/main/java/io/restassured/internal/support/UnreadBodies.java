@@ -27,11 +27,9 @@ import java.lang.ref.Cleaner;
  * connection of an unread body checked out, so without this every response that's never read would hold a connection.
  */
 public final class UnreadBodies {
-    private static final Cleaner CLEANER = Cleaner.create(runnable -> {
-        Thread thread = new Thread(runnable, "rest-assured-unread-bodies");
-        thread.setDaemon(true);
-        return thread;
-    });
+    // The default Cleaner runs on an InnocuousThread, which has no context class loader and no inherited
+    // access-control context. A custom thread would copy both from the first caller and pin its class loader.
+    private static final Cleaner CLEANER = Cleaner.create();
 
     private UnreadBodies() {
     }
