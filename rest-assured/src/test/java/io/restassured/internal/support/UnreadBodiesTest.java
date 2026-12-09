@@ -20,8 +20,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import java.io.ByteArrayInputStream;
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -86,5 +90,38 @@ class UnreadBodiesTest {
 
         assertThat(responseClosed).isFalse();
         assertThat(reachable).isNotNull();
+    }
+
+    @Test
+    @Timeout(60)
+    void doesnt_pin_the_callers_context_class_loader() throws Exception {
+        // A container that redeploys an app drops its class loader and expects it to be collected. The Cleaner thread
+        // mustn't keep that loader alive, so exercise UnreadBodies through a loader that becomes unreachable.
+        URL classesRoot = UnreadBodies.class.getProtectionDomain().getCodeSource().getLocation();
+        WeakReference<URLClassLoader> loader = useIsolatedCopyOfUnreadBodies(classesRoot);
+
+        for (int i = 0; i < 500 && loader.get() != null; i++) {
+            System.gc();
+            Thread.sleep(50);
+        }
+
+        assertThat(loader.get()).as("class loader of an unloaded application").isNull();
+    }
+
+    private static WeakReference<URLClassLoader> useIsolatedCopyOfUnreadBodies(URL classesRoot) throws Exception {
+        URLClassLoader loader = new URLClassLoader(new URL[] { classesRoot }, null);
+        WeakReference<URLClassLoader> reference = new WeakReference<>(loader);
+        ClassLoader previous = Thread.currentThread().getContextClassLoader();
+        Thread.currentThread().setContextClassLoader(loader);
+        try {
+            Class<?> isolated = Class.forName("io.restassured.internal.support.UnreadBodies", true, loader);
+            InputStream body = (InputStream) isolated
+                    .getMethod("closeWhenUnreachable", InputStream.class, Closeable.class)
+                    .invoke(null, new ByteArrayInputStream(new byte[0]), (Closeable) () -> { });
+            body.toString(); // use it, then let it go together with the loader
+        } finally {
+            Thread.currentThread().setContextClassLoader(previous);
+        }
+        return reference;
     }
 }
