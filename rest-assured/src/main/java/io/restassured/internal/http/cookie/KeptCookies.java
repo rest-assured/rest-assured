@@ -21,6 +21,7 @@ import io.restassured.common.spi.http.HttpResponse;
 import java.net.URI;
 import java.util.List;
 import java.util.StringJoiner;
+import java.util.function.Predicate;
 
 /**
  * The cookies that {@code httpClientConfig().keepResponseCookies(true)} keeps: the ones a response set are sent in the
@@ -44,7 +45,13 @@ public final class KeptCookies {
      * @return the value of the {@code Cookie} header of a request to the URI, or {@code null} if it sends no cookies
      */
     public String cookieHeader(URI uri) {
-        List<StoredCookie> cookies = store.match(spec, CookieOrigin.of(uri));
+        return cookieHeader(uri, name -> true);
+    }
+
+    /** Sends only cookie names that aren't managed by an active cookie filter. */
+    public String cookieHeader(URI uri, Predicate<String> include) {
+        List<StoredCookie> cookies = store.match(spec, CookieOrigin.of(uri)).stream()
+                .filter(cookie -> include.test(cookie.getName())).toList();
         if (cookies.isEmpty()) {
             return null;
         }

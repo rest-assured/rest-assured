@@ -73,6 +73,7 @@ import io.restassured.internal.http.client.UnsupportedFeatures;
 import io.restassured.internal.http.cookie.CookieStore;
 import io.restassured.internal.http.cookie.KeptCookieSpec;
 import io.restassured.internal.http.cookie.KeptCookies;
+import io.restassured.internal.http.cookie.FilterCookies;
 import io.restassured.internal.http.exchange.Exchange;
 import io.restassured.internal.http.exchange.Exchange.Exchanged;
 import io.restassured.internal.http.exchange.RedirectSettings;
@@ -1636,9 +1637,11 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
         registerRestAssuredEncoders(template.encoders());
         setRequestHeaders(template.headers());
 
-        if (cookies.exist()) {
+        FilterCookies filterCookies = FilterCookies.from(filterContextProperties);
+        List<Cookie> explicitCookies = filterCookies == null ? cookies.asList() : filterCookies.explicitCookies(cookies);
+        if (!explicitCookies.isEmpty()) {
             Map<Object, Object> httpHeaders = template.headers();
-            Stream<String> cookiePairs = cookies.asList().stream().map(it -> it.getName() + "=" + (it.hasValue() ? it.getValue() : ""));
+            Stream<String> cookiePairs = explicitCookies.stream().map(it -> it.getName() + "=" + (it.hasValue() ? it.getValue() : ""));
             Object cookieHeaderName = findHeaderName(httpHeaders, "Cookie");
             if (cookieHeaderName != null) {
                 // A Cookie header set with header(..) goes first, in the same Cookie header
@@ -1688,7 +1691,7 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
 
             Exchange exchange = new Exchange(transport, redirects.resolve(cfg.getRedirectConfig()),
                     authentication.credentials() == null ? null : new ChallengeHandler(authentication.credentials()),
-                    authentication.oauthSigner(), keptCookies(cfg.getHttpClientConfig()), defaultUserAgent);
+                    authentication.oauthSigner(), keptCookies(cfg.getHttpClientConfig()), defaultUserAgent, filterCookies);
             Exchanged exchanged = exchange.send(request);
             restAssuredResponse.setEffectiveUri(exchanged.effectiveUri());
             RequestDispatcher.receive(exchanged.response(), contentDecoding, responseSpecification.hasBodyAssertionsDefined(), hamcrestAssertionClosure);

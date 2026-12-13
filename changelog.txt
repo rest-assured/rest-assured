@@ -1,3 +1,8 @@
+Changelog next version
+----------------------
+* Fix CookieFilter and SessionFilter losing cookies set by intermediate redirects (issue #1258). Intermediate responses are stored with their own URI, and cookies are matched again for each hop. The final response still describes only the last hop, and user filters still run once per request.
+* SessionFilter now respects the host, path, Secure and expiry attributes of session cookies captured from HTTP responses, instead of forwarding the captured id to every request. Explicit request cookies still take precedence. When a cookie filter is combined with keepResponseCookies(true), the filter controls outgoing cookies for the names it manages, avoiding duplicate or stale cookies from the HTTP-client store.
+
 Changelog 7.0.0 (2026-11-27)
 ----------------------------
 * The error you get when no path engine is on the classpath now links to the path engines section of the new documentation at rest-assured.io instead of the wiki
