@@ -388,4 +388,24 @@ public class WireCookieRedirectITest extends WireTest {
         assertThat(server.lastRequest().headers("Cookie")).containsExactly("JSESSIONID=last");
         assertThat(filter.getSessionId()).isEqualTo("last");
     }
+
+    @Test
+    void form_login_passes_its_redirect_cookies_to_the_original_cookie_filter() {
+        CookieFilter filter = new CookieFilter();
+        server.respond("/login", Responder.redirect(303, "/second").withHeader("Set-Cookie", "first=1; Path=/"));
+        server.respond("/second", Responder.redirect(302, "/end").withHeader("Set-Cookie", "second=2; Path=/"));
+        server.respond("/protected", (request, response) -> {
+            boolean authenticated = request.headers("Cookie").contains("first=1; second=2");
+            Responder.text(authenticated ? 200 : 401, authenticated ? "authenticated" : "missing cookies").respond(request, response);
+        });
+
+        given().auth().form("user", "password", new FormAuthConfig("/login", "user", "password"))
+                .filter(filter).get(server.url("/protected")).then().statusCode(200);
+        given().filter(filter).get(server.url("/again")).then().statusCode(200);
+
+        assertThat(server.requests()).hasSize(5);
+        assertThat(server.requests().get(1).headers("Cookie")).containsExactly("first=1");
+        assertThat(server.requests().get(2).headers("Cookie")).containsExactly("first=1; second=2");
+        assertThat(server.lastRequest().headers("Cookie")).containsExactly("first=1; second=2");
+    }
 }
