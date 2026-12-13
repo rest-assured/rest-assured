@@ -25,7 +25,7 @@ import io.restassured.http.Cookies;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.TreeSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,7 +73,7 @@ public final class FilterCookies {
     /** Keeps explicitly supplied cookies in the template; filter contributions are matched for each hop instead. */
     public List<Cookie> explicitCookies(Cookies cookies) {
         List<Cookie> explicit = new ArrayList<>();
-        Set<String> names = new HashSet<>();
+        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         Set<Cookie> present = Collections.newSetFromMap(new IdentityHashMap<>());
         present.addAll(cookies.asList());
         injected.forEach((cookie, source) -> {
@@ -92,7 +92,8 @@ public final class FilterCookies {
     }
 
     public void addTo(List<HttpHeader> headers, URI uri) {
-        Set<String> names = new HashSet<>(explicitNames);
+        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        names.addAll(explicitNames);
         List<String> pairs = new ArrayList<>();
         for (Source source : sources) {
             for (StoredCookie cookie : source.store.match(source.spec, CookieOrigin.of(uri))) {
@@ -123,7 +124,7 @@ public final class FilterCookies {
 
     /** A filter owns its cookie names when both filter and HTTP-client cookie retention are enabled. */
     public boolean manages(String name) {
-        return sources.stream().anyMatch(source -> source.names == null || source.names.contains(name));
+        return sources.stream().anyMatch(source -> source.names == null || source.names.stream().anyMatch(managed -> managed.equalsIgnoreCase(name)));
     }
 
     /** Stores an intermediate response before it is closed. Filters store the final response as usual. */

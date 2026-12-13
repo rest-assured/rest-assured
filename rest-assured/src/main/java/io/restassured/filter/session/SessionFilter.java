@@ -21,6 +21,7 @@ import io.restassured.filter.FilterContext;
 import io.restassured.http.Cookie;
 import io.restassured.internal.RestAssuredResponseImpl;
 import io.restassured.internal.http.cookie.CookieOrigin;
+import io.restassured.internal.http.cookie.CookieSpec;
 import io.restassured.internal.http.cookie.CookieStore;
 import io.restassured.internal.http.cookie.FilterCookies;
 import io.restassured.internal.http.cookie.Rfc6265CookieSpec;
@@ -95,7 +96,7 @@ public class SessionFilter implements Filter {
             }
         }
 
-        FilterCookies.Source source = new FilterCookies.Source(cookieStore, cookieSpec, false, Set.of(name), this::recordSession);
+        FilterCookies.Source source = new FilterCookies.Source(cookieStore, sessionCookieSpec(name), false, Set.of(name), this::recordSession);
         FilterCookies.register(ctx, source, added);
         try {
             final Response response = ctx.next(requestSpec, responseSpec);
@@ -110,8 +111,9 @@ public class SessionFilter implements Filter {
         if (response instanceof RestAssuredResponseImpl actual && actual.getEffectiveUri() != null) {
             String name = String.valueOf(actual.getSessionIdName());
             CookieOrigin origin = CookieOrigin.of(actual.getEffectiveUri());
+            CookieSpec spec = sessionCookieSpec(name);
             for (String header : response.getHeaders().getValues("Set-Cookie")) {
-                StoredCookie cookie = cookieSpec.parse(header, origin);
+                StoredCookie cookie = spec.parse(header, origin);
                 if (cookie != null && cookie.getName().equals(name)) {
                     cookieStore.add(cookie);
                     recordSession(cookie);
@@ -125,6 +127,18 @@ public class SessionFilter implements Filter {
             }
         }
         return response;
+    }
+
+    private CookieSpec sessionCookieSpec(String name) {
+        return (header, origin) -> {
+            int equals = header.indexOf('=');
+            // SessionFilter has always read the configured session name without regard to case, and sent it
+            // with the spelling from SessionConfig. Normalize it before parsing so replacements have one identity.
+            if (equals < 0 || !header.substring(0, equals).trim().equalsIgnoreCase(name)) {
+                return null;
+            }
+            return cookieSpec.parse(name + header.substring(equals), origin);
+        };
     }
 
     private void recordSession(StoredCookie cookie) {

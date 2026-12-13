@@ -361,4 +361,31 @@ public class WireCookieRedirectITest extends WireTest {
         assertThat(server.lastRequest().headers("Cookie")).containsExactly("custom=1; intermediate=1");
         assertThat(filter.getCookies().asList()).extracting(Cookie::getName).containsExactly("custom", "intermediate");
     }
+
+    @Test
+    void explicit_cookie_names_keep_their_case_insensitive_priority_on_every_hop() {
+        CookieFilter filter = new CookieFilter();
+        server.respond("/start", Responder.redirect(302, "/end").withHeader("Set-Cookie", "Name=stored; Path=/"));
+
+        given().filter(filter).cookie("name", "explicit").get(server.url("/start")).then().statusCode(200);
+
+        assertThat(server.requests().get(0).headers("Cookie")).containsExactly("name=explicit");
+        assertThat(server.lastRequest().headers("Cookie")).containsExactly("name=explicit");
+        assertThat(filter.getCookies().getValue("Name")).isEqualTo("stored");
+    }
+
+    @Test
+    void session_names_remain_case_insensitive_and_use_the_configured_spelling() {
+        SessionFilter filter = new SessionFilter();
+        server.respond("/start", Responder.redirect(302, "/second").withHeader("Set-Cookie", "jsessionid=first; Path=/"));
+        server.respond("/second", Responder.redirect(302, "/end").withHeader("Set-Cookie", "JSESSIONID=last; Path=/"));
+
+        given().filter(filter).get(server.url("/start")).then().statusCode(200);
+        given().filter(filter).get(server.url("/again")).then().statusCode(200);
+
+        assertThat(server.requests().get(1).headers("Cookie")).containsExactly("JSESSIONID=first");
+        assertThat(server.requests().get(2).headers("Cookie")).containsExactly("JSESSIONID=last");
+        assertThat(server.lastRequest().headers("Cookie")).containsExactly("JSESSIONID=last");
+        assertThat(filter.getSessionId()).isEqualTo("last");
+    }
 }
