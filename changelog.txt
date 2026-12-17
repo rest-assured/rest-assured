@@ -1,6 +1,7 @@
 Changelog next version
 ----------------------
-* The OpenRewrite recipes in `rest-assured-openrewrite` now support Kotlin source files, including code using the REST Assured Kotlin DSL (`kotlin-extensions`)
+* The OpenRewrite recipes in `rest-assured-openrewrite` now support Kotlin source files, including code using the REST Assured Kotlin DSL (`kotlin-extensions`) (#2090) (thanks to sullis for PR)
+* REST Assured no longer keeps the class loader it was loaded by alive through the thread that closes unread response bodies, which filled Metaspace when an application server or test framework loaded it many times. With the JDK HTTP client the loader is still kept alive by the shared client, see issue #2091 (#2092) (thanks to shreya4288 for PR)
 
 Changelog 7.0.0 (2026-11-27)
 ----------------------------
