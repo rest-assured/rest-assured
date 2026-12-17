@@ -27,9 +27,11 @@ import io.restassured.internal.http.cookie.CookieStore;
 import io.restassured.internal.support.VersionFiles;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -45,7 +47,7 @@ import static java.lang.System.Logger.Level.WARNING;
  * that have been idle for longer than that ({@link HttpClientInstance#closeIdleConnections(Duration)}).</li>
  * <li>A client that is {@link ClientSharing#SHARED} is shared by all requests with the same settings, up to
  * 16 instances. When another one is needed, the least recently used one is removed, and closed once the responses
- * that use it are done.</li>
+ * that use it are done. {@link #closeShared()} removes them all the same way.</li>
  * <li>A client that is {@link ClientSharing#PER_REQUEST} gets a new instance for each request, which is closed, or with
  * {@link HttpClientConfig#reuseHttpClientInstance()} one instance for each config and its copies
  * ({@link HttpClientConfig#reuseIdentity()}), provider and settings, which isn't.</li>
@@ -149,11 +151,10 @@ public final class HttpClientInstances {
                 shared.put(key, created);
                 if (shared.size() > MAX_SHARED) {
                     Iterator<Shared> eldest = shared.values().iterator();
-                    evicted = eldest.next();
+                    Shared next = eldest.next();
                     eldest.remove();
-                    evicted.evicted = true;
-                    if (evicted.leases > 0) {
-                        evicted = null;
+                    if (evict(next)) {
+                        evicted = next;
                     }
                 }
             }
@@ -165,6 +166,30 @@ public final class HttpClientInstances {
             closeQuietly(evicted.instance);
         }
         return entry;
+    }
+
+    /**
+     * Removes all shared instances, each of which is closed once the responses that use it are done. The requests that
+     * are sent after this get new instances.
+     */
+    public void closeShared() {
+        List<Shared> idle = new ArrayList<>();
+        synchronized (shared) {
+            for (Shared entry : shared.values()) {
+                if (evict(entry)) {
+                    idle.add(entry);
+                }
+            }
+            shared.clear();
+        }
+        idle.forEach(entry -> closeQuietly(entry.instance));
+    }
+
+    // Marks a removed instance as evicted. Returns true if no response uses it, so that the caller closes it now.
+    // Guarded by the lock on the shared map.
+    private static boolean evict(Shared entry) {
+        entry.evicted = true;
+        return entry.leases == 0;
     }
 
     private void release(Shared entry) {

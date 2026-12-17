@@ -33,6 +33,7 @@ import io.restassured.internal.*;
 import io.restassured.internal.common.assertion.AssertParameter;
 import io.restassured.internal.http.auth.CertificateAuthenticationContext;
 import io.restassured.internal.http.client.ClientSettingsFactory;
+import io.restassured.internal.http.client.HttpClientInstances;
 import io.restassured.matcher.RestAssuredMatchers;
 import io.restassured.parsing.Parser;
 import io.restassured.path.json.JsonPath;
@@ -1689,6 +1690,20 @@ public class RestAssured {
      */
     public static void resetClient() {
         BOUND_CLIENT.remove();
+    }
+
+    /**
+     * Closes the HTTP clients that REST Assured shares between requests, such as those of the JDK HTTP client, each one
+     * once the responses that use it are done. The requests that are sent after this get new HTTP clients, so it's safe
+     * to call at any time, but the new clients have to open new connections.
+     * <p>
+     * Call it when the code that loaded REST Assured is discarded, for example when a framework stops a test application
+     * that has its own class loader, or before a hot reload. Otherwise the threads of the shared HTTP clients keep running
+     * and keep that class loader in memory. There is no need to call it after each test: {@link #reset()} doesn't close
+     * the HTTP clients, so that the tests reuse their connections.
+     */
+    public static void closeHttpClients() {
+        HttpClientInstances.global().closeShared();
     }
 
     // The client bound to the current thread, or else the default client of the static settings
