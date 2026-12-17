@@ -2,6 +2,7 @@ Changelog next version
 ----------------------
 * The OpenRewrite recipes in `rest-assured-openrewrite` now support Kotlin source files, including code using the REST Assured Kotlin DSL (`kotlin-extensions`) (#2090) (thanks to sullis for PR)
 * REST Assured no longer keeps the class loader it was loaded by alive through the thread that closes unread response bodies, which filled Metaspace when an application server or test framework loaded it many times. Part of issue #2091 (#2092) (thanks to shreya4288 for PR)
+* CookieFilter and SessionFilter now keep the cookies that the responses of followed redirects set, and send them on the next hops of the redirect and in later requests, as a browser does. Before, only the cookies of the last response were kept, so for example a session created during a form login that redirects was lost. Form authentication now also passes the CookieFilter of the request to its login request, as it already did with SessionFilter (issue #1258) (thanks to qa-automation-engineering for the original PR #2093)
 * Add RestAssured.closeHttpClients(), which closes the HTTP clients that REST Assured shares between requests, such as those of the JDK HTTP client, once their responses are done. Call it when the class loader that loaded REST Assured is discarded, for example when a framework stops a test application or before a hot reload. Before, the threads of these clients kept the class loader in memory, so test suites that start many applications ran out of Metaspace (issue #2091)
 
 Changelog 7.0.0 (2026-11-27)

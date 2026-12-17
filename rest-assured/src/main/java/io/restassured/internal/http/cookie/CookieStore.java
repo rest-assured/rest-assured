@@ -19,7 +19,9 @@ package io.restassured.internal.http.cookie;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
@@ -34,11 +36,13 @@ public final class CookieStore {
             .thenComparing(cookie -> cookie.getPath() == null ? "/" : cookie.getPath());
 
     private final TreeSet<StoredCookie> cookies = new TreeSet<>(IDENTITY);
+    private final Set<String> names = new HashSet<>();
 
     /**
      * Stores the cookie, unless it has already expired, in which case it only removes the one it replaces.
      */
     public synchronized void add(StoredCookie cookie) {
+        names.add(cookie.getName());
         cookies.remove(cookie);
         if (!cookie.isExpired(new Date())) {
             cookies.add(cookie);
@@ -66,6 +70,15 @@ public final class CookieStore {
      */
     public synchronized void clear() {
         cookies.clear();
+        names.clear();
+    }
+
+    /**
+     * @return whether a cookie with the name has been added since the store was created or cleared, also if it has
+     * expired or been removed since
+     */
+    public synchronized boolean hasHadCookieNamed(String name) {
+        return names.contains(name);
     }
 
     /**

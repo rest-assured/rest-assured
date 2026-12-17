@@ -22,6 +22,7 @@ import io.restassured.filter.session.SessionFilter;
 import io.restassured.http.Cookies;
 import io.restassured.internal.RestAssuredResponseImpl;
 import io.restassured.internal.http.cookie.CookieOrigin;
+import io.restassured.internal.http.cookie.FilterCookies;
 import io.restassured.internal.http.cookie.CookieSpec;
 import io.restassured.internal.http.cookie.CookieStore;
 import io.restassured.internal.http.cookie.Rfc6265CookieSpec;
@@ -34,13 +35,15 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static io.restassured.internal.common.assertion.AssertParameter.notNull;
 
 /**
  * The cookie filter can be used to keep track of all the cookies sent by the server and use them in subsequent requests.
- * It matches the cookies to the request URL within the rules of RFC 6265.
+ * It matches the cookies to the request URL within the rules of RFC 6265, including each hop of a redirect chain.
  * It might come in handy when more than just the {@link SessionFilter} and browser-like cookie matching is needed.
  * For example:
  * <pre>
@@ -91,15 +94,24 @@ public class CookieFilter implements Filter {
 
     public Response filter(FilterableRequestSpecification requestSpec, FilterableResponseSpecification responseSpec, FilterContext ctx) {
         CookieOrigin cookieOrigin = cookieOriginFromUri(requestSpec.getURI());
+        Map<io.restassured.http.Cookie, StoredCookie> added = new IdentityHashMap<>();
         for (StoredCookie cookie : cookieStore.match(cookieSpec, cookieOrigin)) {
             if (allowMultipleCookiesWithTheSameNameOrCookieNotPreviouslyDefined(requestSpec, cookie)) {
-                requestSpec.cookie(cookie.getName(), cookie.getValue());
+                io.restassured.http.Cookie applied = new io.restassured.http.Cookie.Builder(cookie.getName(), cookie.getValue()).build();
+                requestSpec.cookie(applied);
+                added.put(applied, cookie);
             }
         }
 
-        final Response response = ctx.next(requestSpec, responseSpec);
-        storeCookiesFromResponseIfApplicable(cookieOrigin, response);
-        return response;
+        FilterCookies.Source source = new FilterCookies.Source(cookieStore, cookieSpec, allowMultipleCookiesWithTheSameName);
+        FilterCookies.register(ctx, source, added);
+        try {
+            final Response response = ctx.next(requestSpec, responseSpec);
+            storeCookiesFromResponseIfApplicable(cookieOrigin, response);
+            return response;
+        } finally {
+            FilterCookies.unregister(ctx, source);
+        }
     }
 
     public CookieFilter storeCookiesFromResponseIfApplicable(String requestUri, Response response) {
