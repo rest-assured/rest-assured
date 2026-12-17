@@ -154,7 +154,7 @@ public final class Exchange {
             filterCookies.addTo(headers, hop.uri());
         }
         if (cookies != null) {
-            String cookieHeader = cookies.cookieHeader(hop.uri(), name -> filterCookies == null || !filterCookies.manages(name));
+            String cookieHeader = cookies.cookieHeader(hop.uri(), name -> filterCookies == null || !filterCookies.handles(name));
             if (cookieHeader != null) {
                 headers.add(new HttpHeader(COOKIE, cookieHeader));
             }

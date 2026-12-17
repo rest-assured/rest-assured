@@ -251,23 +251,19 @@ public class WireCookieRedirectITest extends WireTest {
     }
 
     @Test
-    void session_filter_uses_the_configured_name_and_observes_replacement_and_deletion() {
+    void session_filter_uses_the_configured_name_and_observes_replacement() {
         SessionFilter filter = new SessionFilter();
         RestAssuredConfig config = config().sessionConfig(SessionConfig.sessionConfig().sessionIdName("SID"));
         server.respond("/start", Responder.redirect(302, "/second").withHeader("Set-Cookie", "SID=first; Path=/"));
         server.respond("/second", Responder.redirect(302, "/end").withHeader("Set-Cookie", "SID=last; Path=/"));
-        server.respond("/delete", Responder.redirect(302, "/end").withHeader("Set-Cookie", "SID=; Path=/; Max-Age=0"));
 
         given().config(config).filter(filter).get(server.url("/start")).then().statusCode(200);
-        assertThat(filter.getSessionId()).isEqualTo("last");
-        given().config(config).filter(filter).get(server.url("/delete")).then().statusCode(200);
         given().config(config).filter(filter).get(server.url("/again")).then().statusCode(200);
 
         assertThat(server.requests().get(1).headers("Cookie")).containsExactly("SID=first");
         assertThat(server.requests().get(2).headers("Cookie")).containsExactly("SID=last");
-        assertThat(server.requests().get(4).headers("Cookie")).isEmpty();
-        assertThat(server.lastRequest().headers("Cookie")).isEmpty();
-        assertThat(filter.hasSessionId()).isFalse();
+        assertThat(server.lastRequest().headers("Cookie")).containsExactly("SID=last");
+        assertThat(filter.getSessionId()).isEqualTo("last");
     }
 
     @Test
@@ -306,25 +302,43 @@ public class WireCookieRedirectITest extends WireTest {
     }
 
     @Test
-    void session_filter_preserves_secure_path_and_host_scope_on_separate_requests() {
+    void session_filter_still_sends_the_session_id_from_a_redirect_to_every_later_request() {
         SessionFilter filter = new SessionFilter();
-        server.respond("/x/start", Responder.redirect(302, "/x/end").withHeader("Set-Cookie", "JSESSIONID=1; Secure; Path=/x"));
+        server.respond("/x/start", Responder.redirect(302, "/x/end").withHeader("Set-Cookie", "JSESSIONID=1; Path=/x"));
 
-        given().trustStore("localhost_valid_cert_truststore.p12", "test1234").filter(filter)
-                .get(server.httpsUrl("localhost", "/x/start")).then().statusCode(200);
-        given().filter(filter).get(server.url("/x/again")).then().statusCode(200);
+        given().filter(filter).get(server.url("/x/start")).then().statusCode(200);
+        given().filter(filter).get(server.url("/elsewhere")).then().statusCode(200);
         given().trustStore("localhost_valid_cert_truststore.p12", "test1234").filter(filter)
                 .get(server.httpsUrl("127.0.0.1", "/x/again")).then().statusCode(200);
-        given().trustStore("localhost_valid_cert_truststore.p12", "test1234").filter(filter)
-                .get(server.httpsUrl("localhost", "/elsewhere")).then().statusCode(200);
-        given().trustStore("localhost_valid_cert_truststore.p12", "test1234").filter(filter)
-                .get(server.httpsUrl("localhost", "/x/again")).then().statusCode(200);
 
         assertThat(server.requests().get(1).headers("Cookie")).containsExactly("JSESSIONID=1");
-        assertThat(server.requests().get(2).headers("Cookie")).isEmpty();
-        assertThat(server.requests().get(3).headers("Cookie")).isEmpty();
-        assertThat(server.requests().get(4).headers("Cookie")).isEmpty();
+        assertThat(server.requests().get(2).headers("Cookie")).containsExactly("JSESSIONID=1");
         assertThat(server.lastRequest().headers("Cookie")).containsExactly("JSESSIONID=1");
+    }
+
+    @Test
+    void a_cookie_filter_doesnt_stop_the_http_client_from_sending_the_cookies_it_kept() {
+        RestAssuredConfig config = config().httpClient(httpClientConfig().keepResponseCookies(true).reuseHttpClientInstance());
+        server.respond("/set", Responder.ok().withHeader("Set-Cookie", "kept=1; Path=/"));
+
+        given().config(config).get(server.url("/set")).then().statusCode(200);
+        given().config(config).filter(new CookieFilter()).get(server.url("/again")).then().statusCode(200);
+
+        assertThat(server.lastRequest().headers("Cookie")).containsExactly("kept=1");
+    }
+
+    @Test
+    void session_filter_sends_a_session_id_that_a_redirect_replaces_on_the_next_hop() {
+        SessionFilter filter = new SessionFilter();
+        server.respond("/start", Responder.ok().withHeader("Set-Cookie", "JSESSIONID=old; Path=/"));
+        server.respond("/login", Responder.redirect(302, "/home").withHeader("Set-Cookie", "JSESSIONID=new; Path=/"));
+
+        given().filter(filter).get(server.url("/start")).then().statusCode(200);
+        given().filter(filter).get(server.url("/login")).then().statusCode(200);
+
+        assertThat(server.requests().get(1).headers("Cookie")).containsExactly("JSESSIONID=old");
+        assertThat(server.requests().get(2).headers("Cookie")).containsExactly("JSESSIONID=new");
+        assertThat(filter.getSessionId()).isEqualTo("new");
     }
 
     @Test

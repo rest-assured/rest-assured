@@ -17,17 +17,30 @@
 package io.restassured.filter.session;
 
 import io.restassured.filter.Filter;
+import io.restassured.config.SessionConfig;
 import io.restassured.filter.FilterContext;
+import io.restassured.http.Cookie;
+import io.restassured.internal.http.cookie.CookieOrigin;
+import io.restassured.internal.http.cookie.CookieSpec;
+import io.restassured.internal.http.cookie.CookieStore;
+import io.restassured.internal.http.cookie.FilterCookies;
+import io.restassured.internal.http.cookie.Rfc6265CookieSpec;
+import io.restassured.internal.http.cookie.StoredCookie;
 import io.restassured.response.Response;
 import io.restassured.specification.FilterableRequestSpecification;
 import io.restassured.specification.FilterableResponseSpecification;
 
+import java.net.URI;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
 
 /**
  * A session filter can be used record the session id returned from the server as well as automatically apply this session id in subsequent requests.
+ * It also records a session id that a followed redirect response sets, and sends it on the following hops of that redirect chain.
  * For example:
  * <pre>
  * SessionFilter sessionFilter = new SessionFilter();
@@ -51,15 +64,52 @@ import static org.apache.commons.lang3.StringUtils.isNotBlank;
 public class SessionFilter implements Filter {
 
     private final AtomicReference<String> sessionId = new AtomicReference<String>();
+    private final Rfc6265CookieSpec cookieSpec = new Rfc6265CookieSpec();
 
     public Response filter(FilterableRequestSpecification requestSpec, FilterableResponseSpecification responseSpec, FilterContext ctx) {
-        if (hasStoredSessionId() && !requestHasSessionIdDefined(requestSpec)) {
-            requestSpec.sessionId(sessionId.get());
+        String name = requestSpec.getConfig() == null ? SessionConfig.DEFAULT_SESSION_ID_NAME : requestSpec.getConfig().getSessionConfig().sessionIdName();
+        // The session cookie of this request, which the exchange sends on each hop of a redirect, replaced by the
+        // session cookie of a redirect response
+        CookieStore store = new CookieStore();
+        Map<Cookie, StoredCookie> added = new IdentityHashMap<>();
+        String id = sessionId.get();
+        if (id != null && !requestSpec.getCookies().hasCookieWithName(name)) {
+            StoredCookie stored = cookieSpec.parse(name + "=" + id + "; Path=/", CookieOrigin.of(URI.create(requestSpec.getURI())));
+            Cookie applied = new Cookie.Builder(name, id).build();
+            requestSpec.cookie(applied);
+            if (stored != null) {
+                store.add(stored);
+                added.put(applied, stored);
+            }
         }
 
-        final Response response = ctx.next(requestSpec, responseSpec);
-        storeSessionIdFromResponse(response);
-        return response;
+        FilterCookies.Source source = new FilterCookies.Source(store, sessionCookieSpec(name), false, Set.of(name), this::storeSessionIdFromRedirect);
+        FilterCookies.register(ctx, source, added);
+        try {
+            final Response response = ctx.next(requestSpec, responseSpec);
+            storeSessionIdFromResponse(response);
+            return response;
+        } finally {
+            FilterCookies.unregister(ctx, source);
+        }
+    }
+
+    // Reads the session cookie regardless of the case of its name, as response.sessionId() does, and gives it the
+    // name from SessionConfig, which the session id is sent with
+    private CookieSpec sessionCookieSpec(String name) {
+        return (header, origin) -> {
+            int equals = header.indexOf('=');
+            if (equals < 0 || !header.substring(0, equals).trim().equalsIgnoreCase(name)) {
+                return null;
+            }
+            return cookieSpec.parse(name + header.substring(equals), origin);
+        };
+    }
+
+    private void storeSessionIdFromRedirect(StoredCookie cookie) {
+        if (isNotBlank(cookie.getValue())) {
+            sessionId.set(cookie.getValue());
+        }
     }
 
     public Response storeSessionIdFromResponse(Response response) {
@@ -69,14 +119,6 @@ public class SessionFilter implements Filter {
             sessionId.set(sessionIdInResponse);
         }
         return response;
-    }
-
-    private boolean requestHasSessionIdDefined(FilterableRequestSpecification requestSpec) {
-        return requestSpec.getCookies().hasCookieWithName(requestSpec.getConfig().getSessionConfig().sessionIdName());
-    }
-
-    private boolean hasStoredSessionId() {
-        return sessionId.get() != null;
     }
 
 

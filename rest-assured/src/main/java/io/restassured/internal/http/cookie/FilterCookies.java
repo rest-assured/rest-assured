@@ -42,6 +42,8 @@ public final class FilterCookies {
     private final List<Source> sources = new ArrayList<>();
     private final Map<Cookie, Source> injected = new IdentityHashMap<>();
     private Set<String> explicitNames = Set.of();
+    // The names of the cookies that the filters sent during this exchange
+    private final Set<String> handled = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 
     public static void register(FilterContext ctx, Source source, Map<Cookie, StoredCookie> added) {
         FilterCookies cookies = ctx.getValue(CONTEXT_KEY);
@@ -102,6 +104,7 @@ public final class FilterCookies {
                 }
                 boolean alreadyDefined = !names.add(cookie.getName());
                 if (source.multiple || !alreadyDefined) {
+                    handled.add(cookie.getName());
                     pairs.add(cookie.getName() + "=" + (cookie.getValue() == null ? "" : cookie.getValue()));
                 }
             }
@@ -122,9 +125,13 @@ public final class FilterCookies {
         headers.add(new HttpHeader("Cookie", String.join("; ", values)));
     }
 
-    /** A filter owns its cookie names when both filter and HTTP-client cookie retention are enabled. */
-    public boolean manages(String name) {
-        return sources.stream().anyMatch(source -> source.names == null || source.names.stream().anyMatch(managed -> managed.equalsIgnoreCase(name)));
+    /**
+     * @return Whether the cookie filters handle the cookies with the name: a filter sent one during this exchange, or
+     * has stored one, also if it has been deleted since. The cookies that the HTTP client keeps then don't send it a
+     * second time, or again after a filter has stored its deletion.
+     */
+    public boolean handles(String name) {
+        return handled.contains(name) || sources.stream().anyMatch(source -> source.store.hasHadCookieNamed(name));
     }
 
     /** Stores an intermediate response before it is closed. Filters store the final response as usual. */
