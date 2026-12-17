@@ -74,7 +74,8 @@ public class ReplaceHttpClientParams extends Recipe {
                     return m;
                 }
                 Expression value = m.getArguments().get(1);
-                String setting = setting(parameterName(m.getArguments().get(0)), value);
+                boolean kotlin = RecipeSupport.isKotlin(getCursor());
+                String setting = setting(parameterName(m.getArguments().get(0)), value, kotlin);
                 if (setting == null) {
                     return m;
                 }
@@ -82,10 +83,10 @@ public class ReplaceHttpClientParams extends Recipe {
                 for (String type : new String[]{CORE_CONNECTION_PNAMES, CORE_PROTOCOL_PNAMES, CLIENT_PNAMES, COOKIE_POLICY, COOKIE_SPECS}) {
                     maybeRemoveImport(type);
                 }
-                JavaTemplate template = JavaTemplate.builder("#{any(io.restassured.config.HttpClientConfig)}." + setting)
-                        .imports("java.time.Duration")
-                        .javaParser(RecipeSupport.parser())
-                        .build();
+                JavaTemplate template = RecipeSupport.template(
+                        getCursor(),
+                        "#{any(io.restassured.config.HttpClientConfig)}." + setting,
+                        "java.time.Duration");
                 J.MethodInvocation replaced = setting.contains("#{")
                         ? template.apply(getCursor(), m.getCoordinates().replace(), m.getSelect(), value)
                         : template.apply(getCursor(), m.getCoordinates().replace(), m.getSelect());
@@ -107,25 +108,43 @@ public class ReplaceHttpClientParams extends Recipe {
      * @return The setting that replaces the parameter, with <code>#{any(..)}</code> for the value, or
      * <code>null</code> if the parameter or its value isn't supported.
      */
-    private static @Nullable String setting(@Nullable String parameterName, Expression value) {
+    private static @Nullable String setting(@Nullable String parameterName, Expression value, boolean kotlin) {
         if (parameterName == null) {
             return null;
         }
         switch (parameterName) {
             case "http.connection.timeout":
-                return isMillis(value) ? "connectTimeout(Duration.ofMillis(#{any(long)}))" : null;
+                return isMillis(value) ? "connectTimeout(" + durationOfMillis(value, kotlin) + ")" : null;
             case "http.socket.timeout":
-                return isMillis(value) ? "readTimeout(Duration.ofMillis(#{any(long)}))" : null;
+                return isMillis(value) ? "readTimeout(" + durationOfMillis(value, kotlin) + ")" : null;
             case "http.conn-manager.timeout":
-                return isMillis(value) ? "connectionRequestTimeout(Duration.ofMillis(#{any(long)}))" : null;
+                return isMillis(value) ? "connectionRequestTimeout(" + durationOfMillis(value, kotlin) + ")" : null;
             case "http.protocol.expect-continue":
-                return isOfType(value, JavaType.Primitive.Boolean, "java.lang.Boolean") ? "expectContinue(#{any(boolean)})" : null;
+                if (!isOfType(value, JavaType.Primitive.Boolean, "java.lang.Boolean")) {
+                    return null;
+                }
+                return kotlin ? "expectContinue(#{any(kotlin.Boolean)})" : "expectContinue(#{any(boolean)})";
             case "http.protocol.cookie-policy":
                 Boolean ignoresCookies = ignoresCookies(value);
                 return ignoresCookies == null ? null : "keepResponseCookies(" + !ignoresCookies + ")";
             default:
                 return null;
         }
+    }
+
+    private static String durationOfMillis(Expression value, boolean kotlin) {
+        if (!kotlin) {
+            return "Duration.ofMillis(#{any(long)})";
+        }
+        if (isOfType(value, JavaType.Primitive.Long, "java.lang.Long")) {
+            return "Duration.ofMillis(#{any(kotlin.Long)})";
+        }
+        if (value instanceof J.Literal && ((J.Literal) value).getValue() instanceof Number) {
+            return "Duration.ofMillis(" + ((Number) ((J.Literal) value).getValue()).longValue() + "L)";
+        }
+        return value instanceof J.Binary
+                ? "Duration.ofMillis((#{any(kotlin.Int)}).toLong())"
+                : "Duration.ofMillis(#{any(kotlin.Int)}.toLong())";
     }
 
     /**
