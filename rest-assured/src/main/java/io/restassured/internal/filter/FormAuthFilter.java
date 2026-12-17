@@ -22,6 +22,7 @@ import io.restassured.config.RestAssuredConfig;
 import io.restassured.config.SessionConfig;
 import io.restassured.filter.Filter;
 import io.restassured.filter.FilterContext;
+import io.restassured.filter.cookie.CookieFilter;
 import io.restassured.filter.log.LogDetail;
 import io.restassured.filter.log.RequestLoggingFilter;
 import io.restassured.filter.log.ResponseLoggingFilter;
@@ -197,6 +198,7 @@ public class FormAuthFilter implements AuthFilter {
         }
 
         applySessionFilterFromOriginalRequestIfDefined(requestSpec, loginRequestSpec);
+        applyCookieFiltersFromOriginalRequestIfDefined(requestSpec, loginRequestSpec);
         final Response loggedInResponse = loginRequestSpec.post(loginUri);
         // Don't send the detailed cookies because they contain too many detail (such as Path which is a reserved token)
         requestSpec.cookies(loggedInResponse.cookies());
@@ -229,6 +231,14 @@ public class FormAuthFilter implements AuthFilter {
      */
     private static boolean isSameHost(URI uri, URI other) {
         return uri.getHost() != null && uri.getHost().equalsIgnoreCase(other.getHost());
+    }
+
+    private static void applyCookieFiltersFromOriginalRequestIfDefined(FilterableRequestSpecification requestSpec, RequestSpecification loginRequestSpec) {
+        List<Filter> cookieFilters = requestSpec.getDefinedFilters().stream().filter(filter -> filter instanceof CookieFilter).toList();
+        if (!cookieFilters.isEmpty()) {
+            loginRequestSpec.noFiltersOfType(CookieFilter.class);
+            cookieFilters.forEach(loginRequestSpec::filter);
+        }
     }
 
     public static void applySessionFilterFromOriginalRequestIfDefined(FilterableRequestSpecification requestSpec, RequestSpecification loginRequestSpec) {

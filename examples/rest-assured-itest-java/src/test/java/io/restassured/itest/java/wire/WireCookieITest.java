@@ -624,7 +624,7 @@ public class WireCookieITest extends WireTest {
     }
 
     @Test public void
-    cookie_filter_doesnt_store_the_cookie_of_a_followed_redirect_response() {
+    cookie_filter_stores_and_sends_the_cookie_of_a_followed_redirect_response() {
         CookieFilter cookieFilter = new CookieFilter();
         server.respond("/from", Responder.redirect(302, "/to").withHeader("Set-Cookie", "fromRedirect=1"));
 
@@ -632,9 +632,9 @@ public class WireCookieITest extends WireTest {
         given().filter(cookieFilter).get(server.url("/p")).then().statusCode(200);
 
         List<RecordedRequest> requests = server.requests();
-        assertThat(requests.get(1).hasHeader("Cookie")).isFalse();
-        assertThat(requests.get(2).hasHeader("Cookie")).isFalse();
-        assertThat(cookieFilter.getCookies().exist()).isFalse();
+        assertThat(requests.get(1).headers("Cookie")).containsExactly("fromRedirect=1");
+        assertThat(requests.get(2).headers("Cookie")).containsExactly("fromRedirect=1");
+        assertThat(cookieFilter.getCookies().getValue("fromRedirect")).isEqualTo("1");
     }
 
     @Test public void

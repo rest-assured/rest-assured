@@ -23,6 +23,7 @@ import io.restassured.common.spi.http.HttpResponse;
 import io.restassured.internal.http.Origin;
 import io.restassured.internal.http.auth.ChallengeHandler;
 import io.restassured.internal.http.auth.CoreOAuthSigner;
+import io.restassured.internal.http.cookie.FilterCookies;
 import io.restassured.internal.http.cookie.KeptCookies;
 
 import java.io.IOException;
@@ -59,6 +60,7 @@ public final class Exchange {
     private final CoreOAuthSigner signer;
     private final KeptCookies cookies;
     private final String defaultUserAgent;
+    private final FilterCookies filterCookies;
 
     /**
      * @param transport        the client that sends the requests
@@ -70,6 +72,13 @@ public final class Exchange {
      */
     public Exchange(HttpClientInstance transport, RedirectSettings redirects, ChallengeHandler challenges,
                     CoreOAuthSigner signer, KeptCookies cookies, String defaultUserAgent) {
+        this(transport, redirects, challenges, signer, cookies, defaultUserAgent, null);
+    }
+
+    /** Also connects the cookie filters of this request to the intermediate responses and each outgoing hop. */
+    public Exchange(HttpClientInstance transport, RedirectSettings redirects, ChallengeHandler challenges,
+                    CoreOAuthSigner signer, KeptCookies cookies, String defaultUserAgent, FilterCookies filterCookies) {
+        this.filterCookies = filterCookies;
         this.transport = transport;
         this.redirects = redirects;
         this.challenges = challenges;
@@ -110,7 +119,11 @@ public final class Exchange {
             // A body that has been sent and can't be sent again isn't resent, so the 401 is the response
             if (challenges != null && !crossHost && challenges.appliesTo(hop.uri()) && (hop.body() == null || hop.body().isRepeatable())) {
                 for (int answers = 0; answers < ChallengeHandler.MAX_ANSWERS_PER_HOP && challenges.handle(response); answers++) {
-                    close(response);
+                    try {
+                        storeFilterCookies(response, hop.uri());
+                    } finally {
+                        close(response);
+                    }
                     response = send(hop, crossHost);
                 }
             }
@@ -120,6 +133,7 @@ public final class Exchange {
                 return new Exchanged(response, hop.uri());
             }
             try {
+                storeFilterCookies(response, hop.uri());
                 Redirects.checkCount(redirectCount, redirects);
                 redirectCount++;
                 URI location = Redirects.withoutFragment(Redirects.location(hop.uri(), response, redirects, visited));
@@ -136,8 +150,11 @@ public final class Exchange {
         if (defaultUserAgent != null && !hasHeader(headers, USER_AGENT)) {
             headers.add(new HttpHeader(USER_AGENT, defaultUserAgent));
         }
+        if (filterCookies != null) {
+            filterCookies.addTo(headers, hop.uri());
+        }
         if (cookies != null) {
-            String cookieHeader = cookies.cookieHeader(hop.uri());
+            String cookieHeader = cookies.cookieHeader(hop.uri(), name -> filterCookies == null || !filterCookies.manages(name));
             if (cookieHeader != null) {
                 headers.add(new HttpHeader(COOKIE, cookieHeader));
             }
@@ -167,6 +184,12 @@ public final class Exchange {
             }
         }
         return response;
+    }
+
+    private void storeFilterCookies(HttpResponse response, URI uri) {
+        if (filterCookies != null) {
+            filterCookies.store(response, uri);
+        }
     }
 
     private static void rejectBodyLengthHeaders(List<HttpHeader> headers) {
