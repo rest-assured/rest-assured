@@ -16,16 +16,18 @@
 
 package io.restassured.openrewrite;
 
+import org.jspecify.annotations.Nullable;
 import org.openrewrite.Cursor;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.Preconditions;
 import org.openrewrite.Recipe;
+import org.openrewrite.Tree;
 import org.openrewrite.TreeVisitor;
 import org.openrewrite.java.JavaIsoVisitor;
-import org.openrewrite.java.JavaTemplate;
 import org.openrewrite.java.MethodMatcher;
 import org.openrewrite.java.search.UsesMethod;
 import org.openrewrite.java.tree.J;
+import org.openrewrite.java.tree.JavaSourceFile;
 
 public class ConvertNumberReturnTypeGetters extends Recipe {
 
@@ -52,10 +54,18 @@ public class ConvertNumberReturnTypeGetters extends Recipe {
     public TreeVisitor<?, ExecutionContext> getVisitor() {
         return Preconditions.check(Preconditions.or(new UsesMethod<>(JSON_PATH_CONFIG_GETTER), new UsesMethod<>(JSON_CONFIG_GETTER)), new JavaIsoVisitor<ExecutionContext>() {
             @Override
-            public J.CompilationUnit visitCompilationUnit(J.CompilationUnit cu, ExecutionContext ctx) {
-                // The getters only need converting where the code refers to the new type, which it imports
-                boolean importsNumberReturnType = cu.getImports().stream().anyMatch(i -> NUMBER_RETURN_TYPE.equals(i.getTypeName()));
-                return importsNumberReturnType ? super.visitCompilationUnit(cu, ctx) : cu;
+            public @Nullable J visit(@Nullable Tree tree, ExecutionContext ctx) {
+                if (tree instanceof JavaSourceFile) {
+                    // The getters only need converting where the code refers to the new type, which it imports
+                    JavaSourceFile source = (JavaSourceFile) tree;
+                    boolean importsNumberReturnType = source.getImports().stream()
+                            .anyMatch(i -> NUMBER_RETURN_TYPE.equals(i.getTypeName()) ||
+                                    NUMBER_RETURN_TYPE.equals(i.getQualid().toString()));
+                    if (!importsNumberReturnType) {
+                        return source;
+                    }
+                }
+                return super.visit(tree, ctx);
             }
 
             @Override
@@ -66,10 +76,10 @@ public class ConvertNumberReturnTypeGetters extends Recipe {
                 }
                 // The code may only import constants of NumberReturnType statically
                 maybeAddImport(NUMBER_RETURN_TYPE);
-                return JavaTemplate.builder("NumberReturnType.valueOf(#{any(java.lang.Enum)}.name())")
-                        .imports(NUMBER_RETURN_TYPE)
-                        .javaParser(RecipeSupport.parser())
-                        .build()
+                String code = RecipeSupport.isKotlin(getCursor())
+                        ? "NumberReturnType.valueOf(#{any(java.lang.Enum)}.name)"
+                        : "NumberReturnType.valueOf(#{any(java.lang.Enum)}.name())";
+                return RecipeSupport.template(getCursor(), code, NUMBER_RETURN_TYPE)
                         .apply(getCursor(), m.getCoordinates().replace(), m);
             }
         });
@@ -84,6 +94,9 @@ public class ConvertNumberReturnTypeGetters extends Recipe {
         if (parent.getValue() instanceof J.MethodInvocation) {
             J.MethodInvocation invocation = parent.getValue();
             return invocation.getSelect() == getter.getValue() && !"equals".equals(invocation.getSimpleName());
+        }
+        if (parent.getValue() instanceof J.FieldAccess) {
+            return ((J.FieldAccess) parent.getValue()).getTarget() == getter.getValue();
         }
         return parent.getValue() instanceof J.ControlParentheses &&
                 (parent.getParentTreeCursor().getValue() instanceof J.Switch || parent.getParentTreeCursor().getValue() instanceof J.SwitchExpression);
