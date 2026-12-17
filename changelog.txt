@@ -1,3 +1,7 @@
+Changelog next version
+----------------------
+* A whole-body matcher in body(..) whose description only mentions XPath, such as containsString("XPath") or equalTo("XPath"), is now matched against the response body text like other non-XPath matchers, so it matches when the body contains the expected text. Matchers that are or wrap HasXPath, such as allOf(hasXPath("/a")) and not(hasXPath("/a")), are still matched against the parsed document (issue #1744)
+
 Changelog 7.0.1 (2026-12-18)
 ----------------------------
 * The OpenRewrite recipes in `rest-assured-openrewrite` now support Kotlin source files, including code using the REST Assured Kotlin DSL (`kotlin-extensions`) (#2090) (thanks to sullis for PR)
