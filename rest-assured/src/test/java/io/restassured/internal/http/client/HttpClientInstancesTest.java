@@ -98,6 +98,33 @@ class HttpClientInstancesTest {
     }
 
     @Test
+    void closing_the_shared_clients_closes_the_unused_ones_now_and_the_others_once_their_responses_are_done() {
+        FakeHttpClients.Jdk provider = new FakeHttpClients.Jdk();
+        Lease idle = acquireAndRelease(provider, 1);
+        Lease inUse = instances.acquire(provider, settings(Duration.ofSeconds(2)), httpClientConfig(), DEFAULT_CONNECTIONS);
+
+        instances.closeShared();
+
+        assertThat(((FakeClient) idle.instance()).closes).hasValue(1);
+        assertThat(closed(inUse)).isFalse();
+        inUse.release();
+        assertThat(((FakeClient) inUse.instance()).closes).hasValue(1);
+        // New instances for the same settings
+        assertThat(acquireAndRelease(provider, 1).instance()).isNotSameAs(idle.instance());
+        assertThat(acquireAndRelease(provider, 2).instance()).isNotSameAs(inUse.instance());
+    }
+
+    @Test
+    void closing_the_shared_clients_leaves_the_clients_of_a_reused_config() {
+        Lease reused = instances.acquire(new FakeHttpClients.Apache5(), SETTINGS, httpClientConfig().reuseHttpClientInstance(), DEFAULT_CONNECTIONS);
+        reused.release();
+
+        instances.closeShared();
+
+        assertThat(closed(reused)).isFalse();
+    }
+
+    @Test
     void a_per_request_client_is_new_for_each_request_and_closed_once_after_the_response() {
         Lease first = instances.acquire(new FakeHttpClients.Apache5(), SETTINGS, httpClientConfig(), DEFAULT_CONNECTIONS);
         Lease second = instances.acquire(new FakeHttpClients.Apache5(), SETTINGS, httpClientConfig(), DEFAULT_CONNECTIONS);
