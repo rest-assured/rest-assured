@@ -1,5 +1,5 @@
-Changelog next version
-----------------------
+Changelog 7.0.1 (2026-12-18)
+----------------------------
 * The OpenRewrite recipes in `rest-assured-openrewrite` now support Kotlin source files, including code using the REST Assured Kotlin DSL (`kotlin-extensions`) (#2090) (thanks to sullis for PR)
 * REST Assured no longer keeps the class loader it was loaded by alive through the thread that closes unread response bodies, which filled Metaspace when an application server or test framework loaded it many times. Part of issue #2091 (#2092) (thanks to shreya4288 for PR)
 * CookieFilter and SessionFilter now keep the cookies that the responses of followed redirects set, and send them on the next hops of the redirect and in later requests, as a browser does. Before, only the cookies of the last response were kept, so for example a session created during a form login that redirects was lost. Form authentication now also passes the CookieFilter of the request to its login request, as it already did with SessionFilter (issue #1258) (thanks to qa-automation-engineering for the original PR #2093)
