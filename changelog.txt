@@ -1,3 +1,7 @@
+Changelog next version
+----------------------
+* RestAssuredMockMvc no longer clears a Spring Security context that it didn't set. A context the test set itself, for example with @WithMockUser, used to be gone after the first request. A context set through auth() is still cleared after the request (issue #1617)
+
 Changelog 7.0.1 (2026-12-18)
 ----------------------------
 * The OpenRewrite recipes in `rest-assured-openrewrite` now support Kotlin source files, including code using the REST Assured Kotlin DSL (`kotlin-extensions`) (#2090) (thanks to sullis for PR)
