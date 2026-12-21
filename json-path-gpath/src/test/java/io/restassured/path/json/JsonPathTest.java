@@ -352,6 +352,22 @@ public class JsonPathTest {
     }
 
     @Test
+    public void getMapWithObjectValueTypeKeepsTheValues() {
+        final Map<String, Object> map = JsonPath.from("{ \"name\": \"John\", \"age\": 42 }").getMap("$", String.class, Object.class);
+
+        assertThat(map, allOf(hasEntry("name", (Object) "John"), hasEntry("age", (Object) 42)));
+    }
+
+    @Test
+    public void getListAndGetObjectWithSuperTypeKeepTheValues() {
+        final JsonPath jsonPath = JsonPath.from("{ \"mixed\": [\"a\", 1], \"numbers\": [1, 2.5], \"price\": 12.1 }");
+
+        assertThat(jsonPath.getList("mixed", Object.class), contains((Object) "a", 1));
+        assertThat(jsonPath.getList("numbers", Number.class), contains((Number) 1, 2.5f));
+        assertThat(jsonPath.getObject("price", Number.class), is((Number) 12.1f));
+    }
+
+    @Test
     public void getStringConvertsTheResultToAString() {
         final String priceAsString = JsonPath.with(JSON).getString("store.book.price[0]");
 

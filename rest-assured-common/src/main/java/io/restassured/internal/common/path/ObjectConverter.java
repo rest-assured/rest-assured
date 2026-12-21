@@ -28,7 +28,7 @@ public class ObjectConverter {
         Object returnObject;
         if (object == null) {
             returnObject = null;
-        } else if (!object.getClass().isAssignableFrom(explicitType)) {
+        } else if (!explicitType.isInstance(object)) {
             // Render maps, collections and arrays like Groovy did when this class was written in Groovy, e.g. [a:1]
             final String toString = GroovyStyleToString.toString(object);
             if (explicitType.isAssignableFrom(Integer.class) || explicitType.isAssignableFrom(int.class)) {
