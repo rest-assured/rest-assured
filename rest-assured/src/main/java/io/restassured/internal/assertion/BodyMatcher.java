@@ -21,8 +21,6 @@ import org.w3c.dom.Element;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import java.io.ByteArrayInputStream;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -36,10 +34,8 @@ import static java.lang.String.format;
 
 public class BodyMatcher {
 
-    // How many levels of wrapped matchers, such as allOf(hasXPath("/a")) inside not(allOf(hasXPath("/a"))), are looked
-    // into when an expectation decides between document and text parsing. Deep enough for realistic combinations, and
-    // the limit that stops the search if a matcher wrapped itself.
-    private static final int WRAPPED_MATCHER_SEARCH_DEPTH = 5;
+    // The start of the description of HasXPath, for example "an XML document with XPath /a"
+    private static final String HAS_XPATH_DESCRIPTION = "an XML document with XPath ";
     private Object key;
     // The root path when the expectation was defined, which the path engine joins with the key, and the arguments of
     // withArgs(..), which are applied to the joined path in order
@@ -179,58 +175,15 @@ public class BodyMatcher {
     }
 
     private boolean isXPathMatcher() {
-        return isOrWrapsHasXPath(matcher, WRAPPED_MATCHER_SEARCH_DEPTH);
-    }
-
-    /**
-     * @return Whether the matcher is a {@link HasXPath} or keeps one in a matcher or other value it holds, such as
-     * <code>allOf(hasXPath("/a"))</code> or <code>not(hasXPath("/a"))</code>, so that it matches the parsed document
-     * instead of the body text. Hamcrest has no way to ask a matcher for the matchers it wraps, so the non-static
-     * fields of the matcher are looked into, including matchers in arrays and iterables. A matcher whose description
-     * only mentions XPath, such as <code>containsString("XPath")</code>, is not an XPath matcher.
-     */
-    private static boolean isOrWrapsHasXPath(Object candidate, int depth) {
-        if (!(candidate instanceof Matcher<?> matcher)) {
-            return false;
-        }
         if (matcher instanceof HasXPath) {
             return true;
         }
-        if (depth <= 0) {
-            return false;
-        }
-        for (Class<?> type = matcher.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
-            for (Field field : type.getDeclaredFields()) {
-                if (Modifier.isStatic(field.getModifiers())) {
-                    continue;
-                }
-                Object value;
-                try {
-                    field.setAccessible(true);
-                    value = field.get(matcher);
-                } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    // A field that can't be read isn't one this search depends on
-                    continue;
-                }
-                if (isOrWrapsHasXPath(value, depth - 1)) {
-                    return true;
-                }
-                if (value instanceof Matcher<?>[] matchers) {
-                    for (Matcher<?> wrapped : matchers) {
-                        if (isOrWrapsHasXPath(wrapped, depth - 1)) {
-                            return true;
-                        }
-                    }
-                } else if (value instanceof Iterable<?> values) {
-                    for (Object wrapped : values) {
-                        if (isOrWrapsHasXPath(wrapped, depth - 1)) {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        return false;
+        // Hamcrest can't tell which matchers a matcher wraps, so look for the description of HasXPath, which a wrapping
+        // matcher such as allOf(hasXPath("/a")) or not(hasXPath("/a")) includes. A matcher that only mentions XPath,
+        // such as containsString("XPath"), doesn't.
+        StringDescription description = new StringDescription();
+        matcher.describeTo(description);
+        return description.toString().contains(HAS_XPATH_DESCRIPTION);
     }
 
     public boolean requiresTextParsing() {
