@@ -352,6 +352,22 @@ public class JsonPathTest {
     }
 
     @Test
+    public void getMapWithObjectValueTypeKeepsTheValues() {
+        final Map<String, Object> map = JsonPath.from("{ \"name\": \"John\", \"age\": 42 }").getMap("$", String.class, Object.class);
+
+        assertThat(map, allOf(hasEntry("name", (Object) "John"), hasEntry("age", (Object) 42)));
+    }
+
+    @Test
+    public void getListAndGetObjectWithSuperTypeKeepTheValues() {
+        final JsonPath jsonPath = JsonPath.from("{ \"mixed\": [\"a\", 1], \"numbers\": [1, 2.5], \"price\": 12.1 }");
+
+        assertThat(jsonPath.getList("mixed", Object.class), contains((Object) "a", 1));
+        assertThat(jsonPath.getList("numbers", Number.class), contains((Number) 1, 2.5f));
+        assertThat(jsonPath.getObject("price", Number.class), is((Number) 12.1f));
+    }
+
+    @Test
     public void getStringConvertsTheResultToAString() {
         final String priceAsString = JsonPath.with(JSON).getString("store.book.price[0]");
 
@@ -1233,5 +1249,39 @@ public class JsonPathTest {
 
         assertThat(jsonPath.getString("$schema"), equalTo("s"));
         assertThat(jsonPath.getMap("$"), hasKey("$schema"));
+    }
+
+    @Test
+    public void supportsMinusBetweenPropertiesInClosure() {
+        JsonPath jsonPath = new JsonPath("{\"items\":[{\"name\":\"a\",\"price\":10,\"discount\":3,\"temp\":-3},{\"name\":\"b\",\"price\":7,\"discount\":6,\"temp\":9}]}");
+
+        assertThat(jsonPath.getList("items.collect { it.price - it.discount }"), contains(7, 1));
+        assertThat(jsonPath.getList("items.findAll { it.price - it.discount > 5 }.name"), contains("a"));
+        assertThat(jsonPath.getList("items.findAll { it.temp > -5 && it.temp < 5 }.name"), contains("a"));
+    }
+
+    @Test
+    public void supportsDoubleQuotedTextWithHyphensAndDotsInClosure() {
+        JsonPath jsonPath = new JsonPath("{\"hosts\":[{\"name\":\"a\",\"ip\":\"10.0.0.1\",\"date\":\"2026-01-02\"},{\"name\":\"b\",\"ip\":\"10.0.0.2\",\"date\":\"2026-02-03\"}]}");
+
+        assertThat(jsonPath.getString("hosts.find { it.ip == \"10.0.0.2\" }.name"), equalTo("b"));
+        assertThat(jsonPath.getString("hosts.find { it.date == \"2026-02-03\" && it.name == \"b\" }.name"), equalTo("b"));
+    }
+
+    @Test
+    public void escapesKeysWithHyphenFollowedByMorePathInClosure() {
+        JsonPath jsonPath = new JsonPath("{\"items\":[{\"name\":\"a\",\"unit-price\":{\"amount\":4}},{\"name\":\"b\",\"unit-price\":{\"amount\":2}}]}");
+
+        assertThat(jsonPath.getString("items.find { it.unit-price.amount < 3 }.name"), equalTo("b"));
+    }
+
+    @Test
+    public void escapesListsWithHyphenAndAnyIndexInClosure() {
+        JsonPath jsonPath = new JsonPath("{\"items\":[{\"idx\":1,\"sub-items\":[{\"a-b\":{\"c\":1}},{\"a-b\":{\"c\":2}}]},{\"idx\":2,\"sub-items\":[{\"a-b\":{\"c\":3}},{\"a-b\":{\"c\":4}}]}]}");
+
+        assertThat(jsonPath.getList("items.collect { it.sub-items[ 0 ].a-b.c }"), contains(1, 3));
+        assertThat(jsonPath.getList("items.collect { it.sub-items[0, 1].a-b.c }.flatten()"), contains(1, 2, 3, 4));
+        assertThat(jsonPath.getList("items.collect { it.sub-items[it.idx - 1].a-b.c }"), contains(1, 4));
+        assertThat(jsonPath.getList("items.collect { it.sub-items[it.idx > 1 ? 0 : 1].a-b.c }"), contains(2, 3));
     }
 }

@@ -91,6 +91,56 @@ class AssertionSupportTest {
     }
 
     @Test
+    void does_not_escape_code_between_two_dots_of_a_closure() {
+        assertThat(json("x.findAll { it.a - it.b > 5 }"), is("x.findAll { it.a - it.b > 5 }"));
+        assertThat(json("x.findAll {it.a>-5&&it.a<5}"), is("x.findAll {it.a>-5&&it.a<5}"));
+        assertThat(json("x.find { it.a == \"b-c\" && it.d == 1 }"), is("x.find { it.a == \"b-c\" && it.d == 1 }"));
+        assertThat(json("x.collect { it.'a-b' - it.c }"), is("x.collect { it.'a-b' - it.c }"));
+        assertThat(xml("x.find { it.@a == \"b-c\" && it.d == 1 }"), is("x.find { it.@a == \"b-c\" && it.d == 1 }"));
+        assertThat(xml("x.collect { it.a ? it.b : it.c }"), is("x.collect { it.a ? it.b : it.c }"));
+    }
+
+    @Test
+    void does_not_escape_double_quoted_text_that_contains_dots() {
+        assertThat(json("x.find { it.a == \"10.0.0.1\" }"), is("x.find { it.a == \"10.0.0.1\" }"));
+        assertThat(json("x.find { it.a == \"b.c-d.e\" }"), is("x.find { it.a == \"b.c-d.e\" }"));
+        assertThat(xml("x.find { it.a == \"b.c-d.e\" }"), is("x.find { it.a == \"b.c-d.e\" }"));
+    }
+
+    @Test
+    void escapes_keys_inside_and_after_closures() {
+        assertThat(json("x.find { it.a-b.c == 1 }.d-e"), is("x.find { it.'a-b'.c == 1 }.'d-e'"));
+        assertThat(json("x.find { it.a-b[0].c == 1 }"), is("x.find { it.'a-b'[0].c == 1 }"));
+        assertThat(json("x.find { it.a == '{' }.b - c.d"), is("x.find { it.a == '{' }.'b - c'.d"));
+        assertThat(xml("x.find { it.a:b.c == 1 }.d:e"), is("x.find { it.'a:b'.c == 1 }.'d:e'"));
+    }
+
+    @Test
+    void escapes_keys_with_any_index_in_closures() {
+        assertThat(json("x.collect { it.a-b[ 0 ].c }"), is("x.collect { it.'a-b'[ 0 ].c }"));
+        assertThat(json("x.collect { it.a-b[0, 1].c }"), is("x.collect { it.'a-b'[0, 1].c }"));
+        assertThat(json("x.collect { it.a-b[0..<1].c }"), is("x.collect { it.'a-b'[0..<1].c }"));
+        assertThat(json("x.collect { it.a-b[it.d - 1].c }"), is("x.collect { it.'a-b'[it.d - 1].c }"));
+        assertThat(json("x.collect { it.a-b[it.d > 8 ? 0 : 1].c }"), is("x.collect { it.'a-b'[it.d > 8 ? 0 : 1].c }"));
+        assertThat(json("x.collect { it.a-b[y[0] - 1][\"d - e\"].c }"), is("x.collect { it.'a-b'[y[0] - 1][\"d - e\"].c }"));
+        assertThat(xml("x.collect { it.a-b[it.d - 1].c }"), is("x.collect { it.'a-b'[it.d - 1].c }"));
+    }
+
+    @Test
+    void escapes_keys_with_whitespace_or_operators_in_closures() {
+        assertThat(json("x.collect { it.my some-key.c }"), is("x.collect { it.'my some-key'.c }"));
+        assertThat(json("x.collect { it.a=b-c.d }"), is("x.collect { it.'a=b-c'.d }"));
+    }
+
+    @Test
+    void escapes_keys_in_paths_with_interpolated_or_unpaired_quotes() {
+        assertThat(json("x.collect { \"${it.a-b.c} ${it.d == \"e\" ? it.f-g.h : 0}\" }"), is("x.collect { \"${it.'a-b'.c} ${it.d == \"e\" ? it.'f-g'.h : 0}\" }"));
+        assertThat(json("x.collect { \"${it.a - it.b}\" }"), is("x.collect { \"${it.a - it.b}\" }"));
+        assertThat(json("x.find { it.a == \"5\\\" b\" }.c-d.e"), is("x.find { it.a == \"5\\\" b\" }.'c-d'.e"));
+        assertThat(json("x.find { it.a =~ /5\"/ }.c-d.e"), is("x.find { it.a =~ /5\"/ }.'c-d'.e"));
+    }
+
+    @Test
     void leaves_quoted_fragments_alone() {
         assertThat(json("'already-quoted'.b"), is("'already-quoted'.b"));
         assertThat(json("a.'b-c'.d-e"), is("a.'b-c'.'d-e'"));

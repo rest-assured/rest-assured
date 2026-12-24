@@ -33,26 +33,50 @@ public class AssertionSupport {
     private static final Pattern quoteSeparator = Pattern.compile("(?<=')");
     // A dot that isn't inside a list index, such as the range in some-list[0..-1]
     private static final Pattern pathSeparator = Pattern.compile("\\.(?![^\\[\\]]*\\])");
+    private static final Pattern quotedText = Pattern.compile("'(?:[^'\\\\]|\\\\.)*+'|\"(?:[^\"\\\\]|\\\\.)*+\"");
+    // An operator with whitespace on both sides, as in "a - it" of { it.a - it.b }, or && or ||
+    private static final Pattern operator = Pattern.compile("\\s[-+*/%<>=!&|?:~]+\\s|&&|\\|\\|");
+    // The index of "some-list[0, 1]", which isn't part of the key
+    private static final Pattern index = Pattern.compile("\\[.*]\\s*$", Pattern.DOTALL);
 
     public static String escapePath(String key, PathFragmentEscaper... pathFragmentEscapers) {
         String[] pathFragments = quoteSeparator.split(key);
+        StringBuilder precedingPath = new StringBuilder();
+        // Text can't be told apart from code without parsing if the path has an interpolated string or an unpaired quote
+        boolean canFindText = !key.contains("${") && !withoutQuotedText(key).contains("\"");
         for (int i = 0; i < pathFragments.length; i++) {
             String pathFragment = pathFragments[i];
             if (!pathFragment.endsWith("'") || pathFragment.contains("**")) {
                 String[] dotFragments = pathSeparator.split(pathFragment);
                 for (int k = 0; k < dotFragments.length; k++) {
                     String dotFragment = dotFragments[k];
-                    for (PathFragmentEscaper escaper : pathFragmentEscapers) {
-                        if (escaper.shouldEscape(dotFragment)) {
-                            dotFragments[k] = escaper.escape(dotFragment.trim());
-                            break;
+                    String precedingCode = withoutQuotedText(precedingPath.toString());
+                    boolean isText = canFindText && precedingCode.contains("\"");
+                    if (!isText && !isCodeInClosure(dotFragment, precedingCode)) {
+                        for (PathFragmentEscaper escaper : pathFragmentEscapers) {
+                            if (escaper.shouldEscape(dotFragment)) {
+                                dotFragments[k] = escaper.escape(dotFragment.trim());
+                                break;
+                            }
                         }
                     }
+                    precedingPath.append(dotFragment).append('.');
                 }
                 pathFragments[i] = joinDotFragments(dotFragments);
+            } else {
+                precedingPath.append(pathFragment);
             }
         }
         return String.join("", pathFragments);
+    }
+
+    private static String withoutQuotedText(String path) {
+        return quotedText.matcher(path).replaceAll("");
+    }
+
+    private static boolean isCodeInClosure(String pathFragment, String precedingCode) {
+        boolean insideClosure = StringUtils.countMatches(precedingCode, CLOSURE_START_FRAGMENT) > StringUtils.countMatches(precedingCode, CLOSURE_END_FRAGMENT);
+        return insideClosure && operator.matcher(index.matcher(pathFragment).replaceFirst("")).find();
     }
 
     private static String joinDotFragments(String[] fragments) {

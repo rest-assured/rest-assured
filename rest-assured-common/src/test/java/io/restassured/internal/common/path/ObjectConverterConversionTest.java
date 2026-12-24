@@ -28,7 +28,6 @@ import java.util.UUID;
 import static io.restassured.internal.common.path.ObjectConverter.canConvert;
 import static io.restassured.internal.common.path.ObjectConverter.convertObjectTo;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
@@ -100,11 +99,17 @@ class ObjectConverterConversionTest {
     }
 
     @Test
-    void super_types_of_integer_are_parsed_as_integers() {
-        assertThat(convertObjectTo(5L, Number.class), instanceOf(Integer.class));
-        assertThat(convertObjectTo("5", Object.class), is(5));
-        assertThrows(NumberFormatException.class, () -> convertObjectTo("abc", Object.class));
-        assertThrows(NumberFormatException.class, () -> convertObjectTo(5.5d, Number.class));
+    void returns_value_as_is_when_it_is_already_an_instance_of_a_super_type() {
+        assertThat(convertObjectTo(5L, Number.class), is(5L));
+        assertThat(convertObjectTo(5.5d, Number.class), is(5.5d));
+        assertThat(convertObjectTo("5", Object.class), is("5"));
+        assertThat(convertObjectTo("abc", Object.class), is("abc"));
+    }
+
+    @Test
+    void strings_are_parsed_as_integers_for_super_types_of_integer() {
+        assertThat(convertObjectTo("5", Number.class), is(5));
+        assertThrows(NumberFormatException.class, () -> convertObjectTo("abc", Number.class));
     }
 
     @Test

@@ -698,4 +698,31 @@ public class XmlPathTest {
         // Then
         assertThat(xmlPath.getString("item[3].@type"), nullValue());
     }
+
+    @Test
+    public void supportsCodeBetweenPropertiesInClosure() {
+        // Given
+        String xml = "<root><item id=\"a-1\"><name>a</name><host>x.y-z.com</host></item><item id=\"b-2\"><name>b</name><host>x.y-w.com</host></item></root>";
+
+        // When
+        XmlPath xmlPath = from(xml);
+
+        // Then
+        assertThat(xmlPath.getString("root.item.find { it.@id == \"b-2\" && it.name == \"b\" }.name"), equalTo("b"));
+        assertThat(xmlPath.getString("root.item.find { it.host == \"x.y-w.com\" }.name"), equalTo("b"));
+        assertThat(xmlPath.getList("root.item.collect { it.@id == 'a-1' ? it.name : it.host }"), contains("a", "x.y-w.com"));
+    }
+
+    @Test
+    public void escapesListsWithHyphenAndAnyIndexInClosure() {
+        // Given
+        String xml = "<root><some-list><it-em id=\"1\"><a>7</a></it-em><it-em id=\"2\"><a>8</a></it-em></some-list></root>";
+
+        // When
+        XmlPath xmlPath = from(xml);
+
+        // Then
+        assertThat(xmlPath.getString("root.some-list.find { it.it-em[ 0 ].a == 7 }.it-em[1].@id"), equalTo("2"));
+        assertThat(xmlPath.getString("root.some-list.find { it.it-em[2 - 1].a == 8 }.it-em[0].@id"), equalTo("1"));
+    }
 }
