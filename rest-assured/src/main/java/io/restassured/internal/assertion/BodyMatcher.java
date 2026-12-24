@@ -27,7 +27,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import static io.restassured.config.MatcherConfig.ErrorDescriptionType.REST_ASSURED;
@@ -35,7 +34,8 @@ import static java.lang.String.format;
 
 public class BodyMatcher {
 
-    private static final String XPATH = "XPath";
+    // The start of the description of HasXPath, for example "an XML document with XPath /a"
+    private static final String HAS_XPATH_DESCRIPTION = "an XML document with XPath ";
     private Object key;
     // The root path when the expectation was defined, which the path engine joins with the key, and the arguments of
     // withArgs(..), which are applied to the joined path in order
@@ -175,13 +175,15 @@ public class BodyMatcher {
     }
 
     private boolean isXPathMatcher() {
-        Supplier<Boolean> isNestedMatcherContainingXPathMatcher = () -> {
-            StringDescription description = new StringDescription();
-            getMatcher().describeTo(description);
-            return description.toString().contains(XPATH);
-        };
-
-        return matcher instanceof HasXPath || isNestedMatcherContainingXPathMatcher.get();
+        if (matcher instanceof HasXPath) {
+            return true;
+        }
+        // Hamcrest can't tell which matchers a matcher wraps, so look for the description of HasXPath, which a wrapping
+        // matcher such as allOf(hasXPath("/a")) or not(hasXPath("/a")) includes. A matcher that only mentions XPath,
+        // such as containsString("XPath"), doesn't.
+        StringDescription description = new StringDescription();
+        matcher.describeTo(description);
+        return description.toString().contains(HAS_XPATH_DESCRIPTION);
     }
 
     public boolean requiresTextParsing() {

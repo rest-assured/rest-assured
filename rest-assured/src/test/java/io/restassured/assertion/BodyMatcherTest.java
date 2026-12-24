@@ -19,7 +19,11 @@ import java.util.Collection;
 import java.util.Map;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasXPath;
+import static org.hamcrest.Matchers.not;
 
 public class BodyMatcherTest {
     // Replace @Parameterized.Parameters with @MethodSource
@@ -75,6 +79,70 @@ public class BodyMatcherTest {
 
         assertThat(result.get("success"), equalTo(expectedSuccess));
         assertThat(result.get("errorMessage"), equalTo(expectedMessage));
+    }
+
+    @Test
+    void whole_body_matcher_whose_description_only_mentions_xpath_is_matched_against_the_response_body_text() {
+        final RestAssuredConfig config = RestAssuredConfig.newConfig();
+
+        final BodyMatcher containsStringMatcher = new BodyMatcher();
+        containsStringMatcher.setMatcher(containsString("XPath"));
+        containsStringMatcher.setRpr(responseParserRegistrar);
+
+        // The body both contains the text "XPath" and is XML, so only the matcher decides which representation is matched
+        final Response response = new ResponseBuilder()
+                .setStatusCode(200)
+                .setBody("<doc><text>An XPath example</text></doc>")
+                .setContentType(ContentType.XML)
+                .build();
+
+        // No key means the expectation is about the whole body, which is handed to the matcher as text
+        final Map<String, Object> containsStringResult = containsStringMatcher.validate(response, null, config);
+
+        assertThat(containsStringResult.get("success"), equalTo(true));
+
+        final BodyMatcher equalToMatcher = new BodyMatcher();
+        equalToMatcher.setMatcher(equalTo("XPath"));
+        equalToMatcher.setRpr(responseParserRegistrar);
+
+        final Map<String, Object> equalToResult = equalToMatcher.validate(response, null, config);
+
+        assertThat(equalToResult.get("success"), equalTo(false));
+    }
+
+    @Test
+    void has_xpath_matcher_wrapped_in_another_matcher_is_still_matched_against_the_document() {
+        final RestAssuredConfig config = RestAssuredConfig.newConfig();
+
+        final Response response = new ResponseBuilder()
+                .setStatusCode(200)
+                .setBody("<doc><text>An XPath example</text></doc>")
+                .setContentType(ContentType.XML)
+                .build();
+
+        final BodyMatcher wrappedMatching = new BodyMatcher();
+        wrappedMatching.setMatcher(allOf(hasXPath("/doc/text[text()='An XPath example']")));
+        wrappedMatching.setRpr(responseParserRegistrar);
+
+        final Map<String, Object> wrappedMatchingResult = wrappedMatching.validate(response, null, config);
+
+        assertThat(wrappedMatchingResult.get("success"), equalTo(true));
+
+        final BodyMatcher wrappedNotMatching = new BodyMatcher();
+        wrappedNotMatching.setMatcher(not(hasXPath("/doc/missing")));
+        wrappedNotMatching.setRpr(responseParserRegistrar);
+
+        final Map<String, Object> wrappedNotMatchingResult = wrappedNotMatching.validate(response, null, config);
+
+        assertThat(wrappedNotMatchingResult.get("success"), equalTo(true));
+
+        final BodyMatcher wrappedFailing = new BodyMatcher();
+        wrappedFailing.setMatcher(allOf(hasXPath("/doc/missing")));
+        wrappedFailing.setRpr(responseParserRegistrar);
+
+        final Map<String, Object> wrappedFailingResult = wrappedFailing.validate(response, null, config);
+
+        assertThat(wrappedFailingResult.get("success"), equalTo(false));
     }
 
     @Test
