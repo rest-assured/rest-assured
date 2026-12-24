@@ -236,7 +236,9 @@ class MockMvcRequestSenderImpl implements MockMvcRequestSender, MockMvcRequestAs
 			ReflectionUtil.invokeMethod(interceptor, "intercept", new Class[] { MockHttpServletRequestBuilder.class }, requestBuilder);
         }
 
-        if (isSpringSecurityInClasspath() && authentication instanceof org.springframework.security.core.Authentication) {
+        // The security context is cleared after the request only if it's set here. One that the test has set itself, for example with @WithMockUser, is left as it is
+        final boolean setsSecurityContext = isSpringSecurityInClasspath() && authentication instanceof org.springframework.security.core.Authentication;
+        if (setsSecurityContext) {
             org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication((org.springframework.security.core.Authentication) authentication);
         }
         if (authentication instanceof Principal) {
@@ -284,7 +286,7 @@ class MockMvcRequestSenderImpl implements MockMvcRequestSender, MockMvcRequestAs
         } catch (Exception e) {
             return SafeExceptionRethrower.safeRethrow(e);
         } finally {
-            if (isSpringSecurityInClasspath()) {
+            if (setsSecurityContext) {
                 org.springframework.security.core.context.SecurityContextHolder.clearContext();
             }
         }
