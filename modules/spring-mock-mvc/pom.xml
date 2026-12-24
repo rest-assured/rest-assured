@@ -31,7 +31,7 @@
         <spring.version>7.0.10</spring.version>
         <spring.security.version>7.1.2</spring.security.version>
         <servlet-api.version>6.1.0</servlet-api.version>
-        <spring.restdocs.version>4.0.2</spring.restdocs.version>
+        <spring.restdocs.version>4.1.0</spring.restdocs.version>
         <java.version>17</java.version>
     </properties>
 
