@@ -26,6 +26,7 @@ import io.restassured.internal.filter.RecordingServer;
 import io.restassured.internal.filter.RecordingServer.Reply;
 import io.restassured.internal.filter.RecordingServer.Request;
 import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,7 @@ import java.io.PrintStream;
 import java.net.ConnectException;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -43,6 +45,8 @@ import static io.restassured.RestAssured.given;
 import static io.restassured.config.EncoderConfig.encoderConfig;
 import static io.restassured.config.HeaderConfig.headerConfig;
 import static io.restassured.config.HttpClientConfig.httpClientConfig;
+import static io.restassured.config.ParamConfig.UpdateStrategy.REPLACE;
+import static io.restassured.config.ParamConfig.paramConfig;
 import static io.restassured.config.RestAssuredConfig.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -444,6 +448,49 @@ class RequestSpecificationImplSendTest {
         String log = out.toString(StandardCharsets.UTF_8);
         assertThat(log).startsWith("Request method:\tGET\nRequest URI:\thttp://127.0.0.1:" + server.port() + "/x?q=1\n");
         assertThat(log).contains("HTTP/1.1 200 OK");
+    }
+
+    // Issue 1596
+    @Test
+    void the_logged_uri_has_every_value_of_a_query_parameter_defined_several_times_in_the_path() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        PrintStream stream = new PrintStream(out, true, StandardCharsets.UTF_8);
+
+        given().config(config().logConfig(new LogConfig(stream, true))).log().uri().get("/x?filter=value1&filter=value2");
+
+        assertThat(last().query()).isEqualTo("filter=value1&filter=value2");
+        assertThat(out.toString(StandardCharsets.UTF_8))
+                .isEqualTo("Request URI:\thttp://127.0.0.1:" + server.port() + "/x?filter=value1&filter=value2\n");
+    }
+
+    @Test
+    void a_filter_gets_every_value_that_is_sent_for_the_query_parameters_defined_in_the_path() {
+        assertQueryInFilterAndSent(given(), "GET", "/x?f=1&g=3&f=2&f=1", "f=1&f=2&f=1&g=3", "f=1&f=2&f=1&g=3");
+        assertQueryInFilterAndSent(given(), "GET", "/x?f&g=", "f&g=", "f&g=");
+        assertQueryInFilterAndSent(given(), "GET", "/x?f={a}&f={b}", "f=a%20b&f=2", "f=a%20b&f=2", "a b", "2");
+        assertQueryInFilterAndSent(given().queryParam("f", "1"), "GET", "/x?f=2&g=3", "f=1&f=2&g=3", "f=1&f=2&g=3");
+        assertQueryInFilterAndSent(given().queryParam("f", "1", "2"), "GET", "/x?f=3", "f=1&f=2&f=3", "f=1&f=2&f=3");
+        assertQueryInFilterAndSent(given().param("f", "1"), "GET", "/x?f=2", "f=2", "f=2");
+        assertQueryInFilterAndSent(given().param("p", "1"), "POST", "/x?f=1&f=2", "f=1&f=2", "f=1&f=2");
+        // The parameters of the path go first in the URI of the filter
+        assertQueryInFilterAndSent(given().queryParam("q", "1"), "GET", "/x?f=1&f=2", "f=1&f=2&q=1", "q=1&f=1&f=2");
+        assertQueryInFilterAndSent(given().config(config().paramConfig(paramConfig().queryParamsUpdateStrategy(REPLACE))).queryParam("f", "1"),
+                "GET", "/x?f=2&f=3", "f=3", "f=3");
+    }
+
+    private void assertQueryInFilterAndSent(RequestSpecification specification, String method, String path, String queryInFilter, String sentQuery, Object... pathParams) {
+        List<String> uris = new ArrayList<>();
+        specification.filter((request, response, context) -> {
+            uris.add(request.getURI());
+            Response sent = context.next(request, response);
+            uris.add(request.getURI());
+            return sent;
+        }).request(method, path, pathParams);
+
+        String uri = "http://127.0.0.1:" + server.port() + "/x?" + queryInFilter;
+        assertThat(last().query()).isEqualTo(sentQuery);
+        // The same before and after the request is sent
+        assertThat(uris).containsExactly(uri, uri);
     }
 
     @Test

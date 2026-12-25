@@ -205,6 +205,8 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
     // The parameter maps hold Strings, NoParameterValue instances and lists of these
     private Map<String, Object> requestParameters = new LinkedHashMap<>();
     private Map<String, Object> queryParameters = new LinkedHashMap<>();
+    // The path whose query parameters sendRequest added to queryParameters, not copied to other specifications
+    private String pathWithExtractedQueryParams;
     private Map<String, Object> formParameters = new LinkedHashMap<>();
     private Map<String, Object> namedPathParameters = new LinkedHashMap<>();
     private RedirectSettings.Overrides redirects = new RedirectSettings.Overrides();
@@ -1556,6 +1558,7 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
     private String generateRequestUriForLogging(String uri, String method) {
         String targetUri;
         Map<String, Object> allQueryParams = new LinkedHashMap<>();
+        Map<String, Object> queryParams = copyParameters(queryParameters);
 
         if (uri.contains("?")) {
             String uriToUse;
@@ -1571,15 +1574,16 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
             // Add query parameters defined in path to the allQueryParams map
             if (!isBlank(queryParamsDefinedInPath)) {
                 String[] splittedQueryParams = split(queryParamsDefinedInPath, "&");
+                // Sending adds them to the values of the other query parameters, so a name can have several values
+                boolean alreadyInQueryParams = uri.equals(pathWithExtractedQueryParams);
                 for (String queryNameWithPotentialValue : splittedQueryParams) {
                     String[] splitted = split(queryNameWithPotentialValue, "=", 2);
                     boolean queryParamHasValueDefined = splitted.length > 1 || queryNameWithPotentialValue.contains("=");
-                    if (queryParamHasValueDefined) {
-                        // Handles the special case where the query param is defined with an empty value
-                        String value = splitted.length == 1 ? "" : splitted[1];
-                        allQueryParams.put(splitted[0], value);
-                    } else {
-                        allQueryParams.put(splitted[0], new NoParameterValue());
+                    // Handles the special case where the query param is defined with an empty value
+                    Object value = !queryParamHasValueDefined ? new NoParameterValue() : splitted.length == 1 ? "" : splitted[1];
+                    allQueryParams.put(splitted[0], value);
+                    if (!alreadyInQueryParams) {
+                        parameterUpdater.updateZeroToManyParameters(restAssuredConfig().getParamConfig().queryParamsUpdateStrategy(), queryParams, splitted[0], value);
                     }
                 }
             }
@@ -1595,8 +1599,8 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
                 allQueryParams.putAll(requestParameters);
             }
 
-            if (!queryParameters.isEmpty()) {
-                allQueryParams.putAll(queryParameters);
+            if (!queryParams.isEmpty()) {
+                allQueryParams.putAll(queryParams);
             }
 
             if (GET.name().equalsIgnoreCase(method) && !formParameters.isEmpty()) {
@@ -2023,6 +2027,7 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
 
     private String extractRequestParamsIfNeeded(String path) {
         if (path.contains("?")) {
+            pathWithExtractedQueryParams = path;
             int indexOfQuestionMark = path.indexOf("?");
             String allParamAsString = path.substring(indexOfQuestionMark + 1);
             String[] keyValueParams = allParamAsString.split("&");
