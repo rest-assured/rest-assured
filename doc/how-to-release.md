@@ -6,7 +6,6 @@ deploys it.
 
 ## From master
 
-1. Disable NordVPN (some tests call actual servers and they don't work the same way behind VPN).
 1. Update `changelog.txt` with the date of the new release.
 1. Switch to JDK 17.
 1. Run `./mvn_release.sh` and follow the instructions. `SKIP_TESTS=true ./mvn_release.sh` skips all tests, and `SKIP_OSGI=true ./mvn_release.sh` skips only the OSGi tests. The release bumps the version of every module, the OSGi test module included, either way.
@@ -28,7 +27,6 @@ The release is synced to Maven Central automatically (the sync runs hourly).
 
 ## From a branch
 
-1. Disable NordVPN (some tests call actual servers and they don't work the same way behind VPN).
 1. Switch to JDK 17.
 1. Create a branch. For example, to release 5.3.1, call it `rest-assured-5.3.1-code`, not `rest-assured-5.3.1`, because the release creates a tag with that name.
 1. Edit `pom.xml` and change the SCM branch to `rest-assured-5.3.1-code`.
