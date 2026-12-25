@@ -1,5 +1,5 @@
-Changelog next version
-----------------------
+Changelog 7.0.2 (2026-12-25)
+----------------------------
 * Fix JsonPath and XmlPath treating code and double-quoted text in a closure as keys. For example, items.findAll { it.price - it.discount > 5 }, items.findAll { it.temp > -5 && it.temp < 5 } and hosts.find { it.ip == "10.0.0.1" } returned null in JsonPath without an error, and items.item.find { it.@id == "b-2" && it.name == "b" } failed in XmlPath. In a closure, a key that contains a hyphen and an operator between spaces, such as "a - b", now has to be quoted: it.'a - b'.c (#2101) (thanks to AurkoDatta for PR)
 * RestAssuredMockMvc no longer clears a Spring Security context that it didn't set. A context the test set itself, for example with @WithMockUser, used to be gone after the first request. A context set through auth() is still cleared after the request (issue #1617) (#2098) (thanks to Mohanad49 for PR)
 * JsonPath and XmlPath now return a value as it is when you ask for a type that the value already has, such as getMap("$", String.class, Object.class), getList("mixed", Object.class) or getObject("price", Number.class). Before, these threw a NumberFormatException for any value that wasn't an integer. A string that you ask for as Object is now returned as a string instead of being parsed as an integer (#2099) (thanks to iamurali for PR)
