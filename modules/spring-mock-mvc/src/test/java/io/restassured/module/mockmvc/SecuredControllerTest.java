@@ -18,7 +18,6 @@ package io.restassured.module.mockmvc;
 
 import io.restassured.module.mockmvc.http.SecuredController;
 import io.restassured.module.mockmvc.specification.MockMvcRequestSpecBuilder;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -32,7 +31,6 @@ import java.util.Collections;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 
-@Disabled
 public class SecuredControllerTest {
     @Test public void
     javax_principal_authentication_works() {
