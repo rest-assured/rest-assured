@@ -434,11 +434,14 @@ public class JsonPath {
      * @param valueType The type of the expected value
      * @param <K>       The type of the expected key
      * @param <V>       The type of the expected value
-     * @return The map matching the Object path. A {@link java.lang.ClassCastException} will be thrown if the object
-     * cannot be casted to the expected type.
+     * @return The map matching the Object path, or {@code null} if the path has no value.
+     * A {@link java.lang.ClassCastException} will be thrown if the object cannot be cast to the expected type.
      */
     public <K, V> Map<K, V> getMap(String path, Class<K> keyType, Class<V> valueType) {
         final Map<K, V> originalMap = get(path);
+        if (originalMap == null) {
+            return null;
+        }
         final Map<K, V> newMap = new HashMap<>();
         for (Entry<K, V> entry : originalMap.entrySet()) {
             final K key = entry.getKey() == null ? null : ObjectConverter.convertObjectTo(entry.getKey(), keyType);
