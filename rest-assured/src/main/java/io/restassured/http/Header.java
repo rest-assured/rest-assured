@@ -68,8 +68,19 @@ public class Header implements NameAndValue {
 
     @Override
     public int hashCode() {
-        int result = name != null ? name.hashCode() : 0;
-        result = 31 * result + (value != null ? value.hashCode() : 0);
+        int result = hashCodeIgnoringCase(name);
+        result = 31 * result + hashCodeIgnoringCase(value);
+        return result;
+    }
+
+    // Folds the case of each character the way String.equalsIgnoreCase does, so that equal headers have the same hash code
+    private static int hashCodeIgnoringCase(String string) {
+        int result = 0;
+        if (string != null) {
+            for (int i = 0; i < string.length(); i++) {
+                result = 31 * result + Character.toLowerCase(Character.toUpperCase(string.charAt(i)));
+            }
+        }
         return result;
     }
 
