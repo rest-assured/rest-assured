@@ -352,6 +352,34 @@ public class JsonPathTest {
     }
 
     @Test
+    public void getMapWithGenericTypeReturnsNullForNullValue() {
+        assertThat(JsonPath.from("{ \"metadata\": null }").getMap("metadata", String.class, String.class), nullValue());
+    }
+
+    @Test
+    public void getMapWithGenericTypeReturnsNullForMissingKey() {
+        assertThat(JsonPath.from("{}").getMap("metadata", String.class, String.class), nullValue());
+    }
+
+    @Test
+    public void getMapWithGenericTypeReturnsNullForMissingNestedKey() {
+        assertThat(JsonPath.from("{ \"a\": {} }").getMap("a.b", String.class, String.class), nullValue());
+    }
+
+    @Test
+    public void getMapWithGenericTypeReturnsAnEmptyMapForAnEmptyObject() {
+        Assertions.assertThat(JsonPath.from("{}").getMap("$", String.class, String.class)).isEmpty();
+    }
+
+    @Test
+    public void getMapWithGenericTypePreservesNullValuesAndIsUnmodifiable() {
+        final Map<String, String> map = JsonPath.from("{ \"name\": null }").getMap("$", String.class, String.class);
+
+        Assertions.assertThat(map).containsEntry("name", null);
+        Assertions.assertThatThrownBy(() -> map.put("name", "John")).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
     public void getMapWithObjectValueTypeKeepsTheValues() {
         final Map<String, Object> map = JsonPath.from("{ \"name\": \"John\", \"age\": 42 }").getMap("$", String.class, Object.class);
 
