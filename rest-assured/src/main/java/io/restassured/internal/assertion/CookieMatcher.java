@@ -131,7 +131,12 @@ public class CookieMatcher {
             } else if (StringUtils.equalsIgnoreCase(name, DOMAIN)) {
                 builder.setDomain(value);
             } else if (StringUtils.equalsIgnoreCase(name, MAX_AGE)) {
-                builder.setMaxAge(Long.parseLong(value));
+                value = StringUtils.trim(StringUtils.remove(value, "\""));
+                try {
+                    builder.setMaxAge(Long.parseLong(value));
+                } catch (NumberFormatException e) {
+                    log.log(System.Logger.Level.WARNING, "Ignoring unparsable 'Max-Age' attribute value: " + value);
+                }
             } else if (StringUtils.equalsIgnoreCase(name, SECURE)) {
                 builder.setSecured(true);
             } else if (StringUtils.equalsIgnoreCase(name, HTTP_ONLY)) {

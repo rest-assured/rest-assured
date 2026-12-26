@@ -128,6 +128,25 @@ public class CookieMatcherTest {
     }
 
     @Test public void
+    ignores_a_max_age_that_is_not_a_number() {
+        Cookies result = CookieMatcher.getCookies(Arrays.asList(
+                "number=1; Max-Age=3600; Path=/",
+                "negative=1; Max-Age=-1; Path=/",
+                "quoted=1; Max-Age=\"3600\"; Path=/",
+                "blank=1; Max-Age=; Path=/",
+                "text=1; Max-Age=session; Path=/",
+                "decimal=1; Max-Age=3600.5; Path=/"));
+
+        assertThat(result.get("number").getMaxAge()).isEqualTo(3600);
+        assertThat(result.get("negative").getMaxAge()).isEqualTo(-1);
+        assertThat(result.get("quoted").getMaxAge()).isEqualTo(3600);
+        assertThat(result.get("blank").hasMaxAge()).isFalse();
+        assertThat(result.get("text").hasMaxAge()).isFalse();
+        assertThat(result.get("decimal").hasMaxAge()).isFalse();
+        assertThat(result.get("text").getPath()).isEqualTo("/");
+    }
+
+    @Test public void
     deals_with_empty_cookie_values() {
         // Given
         List<String> cookiesAsString = Arrays.asList("un=bob; domain=bob.com; path=/", "", "_session_id=asdfwerwersdfwere; domain=bob.com; path=/; HttpOnly");

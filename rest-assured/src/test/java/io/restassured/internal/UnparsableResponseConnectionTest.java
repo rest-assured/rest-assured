@@ -46,8 +46,8 @@ class UnparsableResponseConnectionTest {
     void startServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/unparsable", exchange -> {
-            // REST Assured fails to parse the cookie's Max-Age
-            exchange.getResponseHeaders().add("Set-Cookie", "name=value; Max-Age=never");
+            // REST Assured fails to parse the cookie's Version, which doesn't fit in an int
+            exchange.getResponseHeaders().add("Set-Cookie", "name=value; Version=99999999999");
             respond(exchange, "unread");
         });
         server.createContext("/ok", exchange -> respond(exchange, "ok"));
