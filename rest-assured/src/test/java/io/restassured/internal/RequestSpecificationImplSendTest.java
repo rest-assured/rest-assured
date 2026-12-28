@@ -18,6 +18,7 @@ package io.restassured.internal;
 
 import io.restassured.RestAssured;
 import io.restassured.builder.MultiPartSpecBuilder;
+import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.config.HttpClientConfig;
 import io.restassured.config.LogConfig;
 import io.restassured.config.SessionConfig;
@@ -26,6 +27,7 @@ import io.restassured.internal.filter.RecordingServer;
 import io.restassured.internal.filter.RecordingServer.Reply;
 import io.restassured.internal.filter.RecordingServer.Request;
 import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -396,6 +398,32 @@ class RequestSpecificationImplSendTest {
 
         assertThat(given().redirects().follow(false).get("/r").statusCode()).isEqualTo(302);
         assertThat(given().config(config().redirect(io.restassured.config.RedirectConfig.redirectConfig().followRedirects(false))).get("/r").statusCode()).isEqualTo(302);
+    }
+
+    @Test
+    void redirect_settings_of_a_merged_specification_are_used() {
+        server.route("GET /r", r -> Reply.redirect("/x"));
+        RequestSpecification noRedirects = given().redirects().follow(false);
+
+        assertThat(given().spec(noRedirects).get("/r").statusCode()).isEqualTo(302);
+        assertThat(given().spec(new RequestSpecBuilder().addRequestSpecification(noRedirects).build()).get("/r").statusCode()).isEqualTo(302);
+        // The settings that the merged specification doesn't have are kept
+        assertThat(given().redirects().follow(false).spec(given().redirects().max(3)).get("/r").statusCode()).isEqualTo(302);
+        assertThat(given().redirects().follow(false).spec(given().header("a", "b")).get("/r").statusCode()).isEqualTo(302);
+        // The last one wins
+        assertThat(given().spec(noRedirects).redirects().follow(true).get("/r").statusCode()).isEqualTo(200);
+        assertThat(given().redirects().follow(true).spec(noRedirects).get("/r").statusCode()).isEqualTo(302);
+    }
+
+    @Test
+    void redirect_settings_of_the_default_specification_are_used() {
+        server.route("GET /r", r -> Reply.redirect("/x"));
+        RestAssured.requestSpecification = given().redirects().follow(false);
+
+        assertThat(given().get("/r").statusCode()).isEqualTo(302);
+        assertThat(given().redirects().follow(true).get("/r").statusCode()).isEqualTo(200);
+        // The merged specification only has follow(false) from the default specification, so it doesn't overwrite follow(true)
+        assertThat(given().redirects().follow(true).spec(given().header("a", "b")).get("/r").statusCode()).isEqualTo(200);
     }
 
     @Test

@@ -1330,6 +1330,7 @@ public interface RequestSpecification extends RequestSender {
      * <li>Authentication scheme (setting it to none, for example with <code>auth().none()</code>, also removes authentication filters such as form authentication)</li>
      * <li>Request body</li>
      * <li>Proxy</li>
+     * <li>Redirect settings (<code>redirects()</code>)</li>
      * <li>URL encoding enabled/disabled</li>
      * <li>Content-Type allowed/disallowed: <code>contentType(..)</code> allows it and <code>noContentType()</code> disallows it. A Content-Type set with
      * <code>header(..)</code> doesn't count, so it doesn't undo <code>noContentType()</code> of the current specification.</li>

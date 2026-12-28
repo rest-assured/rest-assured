@@ -72,4 +72,18 @@ class RedirectSettingsTest {
         assertThat(copy.resolve(null).max()).isEqualTo(3);
         assertThat(copy.resolve(null).follow()).isTrue();
     }
+
+    @Test
+    void merging_overwrites_only_what_the_other_overrides_set() {
+        Overrides overrides = new Overrides();
+        overrides.follow(false);
+        overrides.max(3);
+        Overrides other = new Overrides();
+        other.max(5);
+        other.allowCircular(true);
+
+        overrides.merge(other);
+
+        assertThat(overrides.resolve(null)).isEqualTo(new RedirectSettings(false, 5, true, false, false, true));
+    }
 }

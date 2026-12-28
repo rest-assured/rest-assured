@@ -53,6 +53,16 @@ public record RedirectSettings(boolean follow, int max, boolean allowCircular, b
             return copy;
         }
 
+        /**
+         * Overwrites these settings with the ones that the other overrides set.
+         */
+        public void merge(Overrides other) {
+            follow = other.follow == null ? follow : other.follow;
+            max = other.max == null ? max : other.max;
+            allowCircular = other.allowCircular == null ? allowCircular : other.allowCircular;
+            rejectRelative = other.rejectRelative == null ? rejectRelative : other.rejectRelative;
+        }
+
         public void follow(boolean follow) {
             this.follow = follow;
         }
