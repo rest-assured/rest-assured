@@ -94,7 +94,7 @@ public class FormAuthFilter implements AuthFilter {
                 // Send to the path of the request, with its path parameters, and not to the request URI (as ctx.send(..) does),
                 // which already has the path parameters applied and is URL encoded
                 RequestSpecificationImpl request = (RequestSpecificationImpl) requestSpec;
-                loginPageResponse = request.newRequestOfClient().spec(requestSpec).auth().none().request(requestSpec.getMethod(), request.getPath());
+                loginPageResponse = followRedirectsLikeTheConfig(request.newRequestOfClient().spec(requestSpec), requestSpec).auth().none().request(requestSpec.getMethod(), request.getPath());
                 loginPageUri = urlOf(loginPageResponse, requestSpec.getURI());
                 cookiesFromLoginPage = loginPageResponse.cookies();
                 if (loginPageResponse.statusCode() == 302) {
@@ -223,7 +223,16 @@ public class FormAuthFilter implements AuthFilter {
         if (proxy != null) {
             spec.proxy(proxy);
         }
-        return spec;
+        return followRedirectsLikeTheConfig(spec, requestSpec);
+    }
+
+    /**
+     * {@code redirects().follow(false)} is about the response of the original request, not about the extra requests, which
+     * would then not reach the login page.
+     */
+    private static RequestSpecification followRedirectsLikeTheConfig(RequestSpecification spec, FilterableRequestSpecification requestSpec) {
+        RestAssuredConfig config = requestSpec.getConfig();
+        return spec.redirects().follow(config == null || config.getRedirectConfig().followsRedirects());
     }
 
     /**

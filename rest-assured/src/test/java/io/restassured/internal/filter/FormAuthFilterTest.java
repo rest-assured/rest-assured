@@ -371,6 +371,25 @@ class FormAuthFilterTest {
     }
 
     @Test
+    void redirects_to_the_login_page_are_followed_when_the_request_itself_doesnt_follow_redirects() {
+        server.route("GET /secured", securedOr(r -> new Reply(301, null, null, Map.of("Location", List.of("/a")))));
+        server.route("GET /a", r -> Reply.redirect("/login-page"));
+        server.route("GET /login-page", r -> Reply.html(NO_ACTION_LOGIN_PAGE));
+        server.route("POST /login-page", r -> Reply.text("logged in").withCookie("SESSION=s1"));
+
+        given().redirects().follow(false).auth().form("John", "Doe").when().get("/secured").then().statusCode(200);
+
+        assertThat(server.requestLines()).containsExactly("GET /secured", "GET /a", "GET /login-page", "POST /login-page", "GET /secured");
+
+        server.requests.clear();
+        RestAssured.requestSpecification = given().redirects().follow(false);
+
+        given().auth().form("John", "Doe").when().get("/secured").then().statusCode(200);
+
+        assertThat(server.requestLines()).containsExactly("GET /secured", "GET /a", "GET /login-page", "POST /login-page", "GET /secured");
+    }
+
+    @Test
     void posts_to_login_page_url_after_redirects_of_a_post_request_when_form_has_no_action() {
         server.route("POST /secured-post", r -> hasSession(r) ? Reply.text("OK posted") : Reply.redirect("/a"));
         server.route("GET /a", r -> Reply.redirect("/login-page"));

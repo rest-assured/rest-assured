@@ -157,6 +157,8 @@ public class SpecificationMerger {
         if (with.isExplicitlySet(PROXY)) {
             thisOne.setProxySpecification(with.getProxySpecification());
         }
+        thisOne.getRedirects().merge(with.getRedirects());
+
         if (with.getMethod() != null) {
             thisOne.setMethod(with.getMethod());
         }

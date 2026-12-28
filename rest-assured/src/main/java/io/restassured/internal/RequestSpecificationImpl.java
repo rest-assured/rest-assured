@@ -208,6 +208,8 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
     private Map<String, Object> formParameters = new LinkedHashMap<>();
     private Map<String, Object> namedPathParameters = new LinkedHashMap<>();
     private RedirectSettings.Overrides redirects = new RedirectSettings.Overrides();
+    // The redirect settings of the default specification, which those of this specification outrank. Never merged.
+    private final RedirectSettings.Overrides defaultRedirects;
     private AuthenticationScheme authenticationScheme = new NoAuthScheme();
     private FilterableResponseSpecification responseSpecification;
     private Headers requestHeaders = new Headers(new ArrayList<>());
@@ -274,6 +276,8 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
         this.responseDefaults = notNull(responseDefaults, "responseDefaults");
         // The values given to the constructor, and those of the default specification, are defaults
         explicitlySetValues.clear();
+        this.defaultRedirects = redirects;
+        this.redirects = new RedirectSettings.Overrides();
     }
 
     // A copy that can be changed without changing other. The values that aren't copied are immutable or replaced, never
@@ -291,6 +295,7 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
         this.formParameters = copyParameters(other.formParameters);
         this.namedPathParameters = copyParameters(other.namedPathParameters);
         this.redirects = other.redirects.copy();
+        this.defaultRedirects = other.defaultRedirects.copy();
         this.authenticationScheme = other.authenticationScheme;
         this.requestHeaders = other.requestHeaders;
         this.cookies = other.cookies;
@@ -1689,7 +1694,7 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
                 request = newRequest(template, method, targetPath, acceptContentType, encoderConfig, contentDecoding, options);
             }
 
-            Exchange exchange = new Exchange(transport, redirects.resolve(cfg.getRedirectConfig()),
+            Exchange exchange = new Exchange(transport, redirectSettings().resolve(cfg.getRedirectConfig()),
                     authentication.credentials() == null ? null : new ChallengeHandler(authentication.credentials()),
                     authentication.oauthSigner(), keptCookies(cfg.getHttpClientConfig()), defaultUserAgent, filterCookies);
             Exchanged exchanged = exchange.send(request);
@@ -1726,6 +1731,12 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
         } catch (NoSuchMethodException e) {
             return false;
         }
+    }
+
+    private RedirectSettings.Overrides redirectSettings() {
+        RedirectSettings.Overrides settings = defaultRedirects.copy();
+        settings.merge(redirects);
+        return settings;
     }
 
     /**
@@ -2890,6 +2901,10 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
 
     Map<String, Object> getNamedPathParameters() {
         return namedPathParameters;
+    }
+
+    RedirectSettings.Overrides getRedirects() {
+        return redirects;
     }
 
     List<Entry<String, String>> getUnnamedPathParamsTuples() {
