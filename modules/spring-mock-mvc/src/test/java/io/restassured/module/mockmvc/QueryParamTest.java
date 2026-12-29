@@ -18,10 +18,21 @@ package io.restassured.module.mockmvc;
 
 import io.restassured.module.mockmvc.http.GreetingController;
 import io.restassured.module.mockmvc.http.QueryParamController;
+import jakarta.servlet.http.HttpServletRequest;
 import com.fasterxml.jackson.annotation.JsonValue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+import static java.util.Arrays.asList;
+import static java.util.stream.Collectors.toMap;
 
 import static org.hamcrest.Matchers.equalTo;
 
@@ -75,5 +86,82 @@ public class QueryParamTest {
                 body("message", equalTo("2024-04-10"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"a&b=c", "a#b", "{x}", "a+b", "a b", "100%", "%26", "a/b?c", "caf\u00e9"})
+    public void query_param_value_is_received_as_given(String value) {
+        RestAssuredMockMvc.given().
+                standaloneSetup(new EchoController()).
+                queryParam("q", value).
+        when().
+                get("/echo").
+        then().
+                body("size()", equalTo(1)).
+                body("q", equalTo(asList(value)));
+    }
+
+    @Test
+    public void query_param_name_is_received_as_given() {
+        RestAssuredMockMvc.given().
+                standaloneSetup(new EchoController()).
+                queryParam("a&{b}", "1").
+        when().
+                get("/echo").
+        then().
+                body("size()", equalTo(1)).
+                body("'a&{b}'", equalTo(asList("1")));
+    }
+
+    @Test
+    public void query_param_placeholder_is_not_filled_with_a_path_param() {
+        RestAssuredMockMvc.given().
+                standaloneSetup(new EchoController()).
+                queryParam("q", "{x}").
+        when().
+                get("/echo/{id}", "7").
+        then().
+                body("q", equalTo(asList("{x}")));
+    }
+
+    @Test
+    public void braces_in_a_path_param_keep_working_together_with_query_params() {
+        RestAssuredMockMvc.given().
+                standaloneSetup(new EchoController()).
+                queryParam("q", "1", "2").
+        when().
+                get("/echo/{id}", "{z}").
+        then().
+                body("q", equalTo(asList("1", "2")));
+    }
+
+    @Test
+    public void query_param_of_a_multipart_request_is_received_as_given() {
+        RestAssuredMockMvc.given().
+                standaloneSetup(new EchoController()).
+                queryParam("q", "a&b=c").
+                multiPart("file", "content").
+        when().
+                post("/echo").
+        then().
+                body("q", equalTo(asList("a&b=c")));
+    }
+
+    @RestController
+    static class EchoController {
+
+        @GetMapping({"/echo", "/echo/{id}"})
+        public Map<String, List<String>> get(HttpServletRequest request) {
+            return parameters(request);
+        }
+
+        @PostMapping("/echo")
+        public Map<String, List<String>> post(HttpServletRequest request) {
+            return parameters(request);
+        }
+
+        private static Map<String, List<String>> parameters(HttpServletRequest request) {
+            return request.getParameterMap().entrySet().stream()
+                    .collect(toMap(Map.Entry::getKey, entry -> asList(entry.getValue())));
+        }
+    }
 // @formatter:on
 }

@@ -101,6 +101,7 @@ class MockMvcRequestSenderImpl implements MockMvcRequestSender, MockMvcRequestAs
     private static final String CONTENT_TYPE = "Content-Type";
     private static final boolean isSpring6OrLater = existInCP("org.springframework.aot.AotDetector");
     private static final Pattern PATH_PARAM_PATTERN = Pattern.compile("\\{([^/]+?)\\}");
+    private static final String QUERY_PARAM_URI_VARIABLE_PREFIX = "restAssuredQueryParam";
 
     private final MockMvc mockMvc;
     private final Map<String, Object> params;
@@ -330,12 +331,14 @@ class MockMvcRequestSenderImpl implements MockMvcRequestSender, MockMvcRequestAs
         final String baseUri = buildBaseUri(path);
         final UriComponentsBuilder uriComponentsBuilder = UriComponentsBuilder.fromUriString(baseUri);
 
-        applyQueryParams(uriComponentsBuilder);
+        final Map<String, String> queryUriVariables = new HashMap<>();
+        applyQueryParams(uriComponentsBuilder, queryUriVariables);
         // Use the explicitly set content type, like named path params, not a derived one such as "multipart/form-data"
         applyPathParams(uriComponentsBuilder, baseUri, unnamedPathParams, headers.getValue(CONTENT_TYPE));
 
         final String uri = uriComponentsBuilder.build().toUriString();
-        final Object request =  applyMultiPartsAndGetRequest(method, uri, unnamedPathParams);
+        final Object[] uriVariables = queryUriVariables.isEmpty() ? unnamedPathParams : orderUriVariables(uri, queryUriVariables, unnamedPathParams);
+        final Object request =  applyMultiPartsAndGetRequest(method, uri, uriVariables);
 
         String requestContentType = HeaderHelper.findContentType(headers, (List<Object>) (List<?>) multiParts, config);
         applyParams(request, method, requestContentType);
@@ -387,15 +390,52 @@ class MockMvcRequestSenderImpl implements MockMvcRequestSender, MockMvcRequestAs
         return path;
     }
 
-    private void applyQueryParams(final UriComponentsBuilder uriComponentsBuilder) {
+    /**
+     * Adds the query parameters to the URI template as URI variables. MockMvc encodes the values of the variables, but
+     * reads "&", "#" or "{...}" written straight into the template as part of the URI.
+     */
+    private void applyQueryParams(final UriComponentsBuilder uriComponentsBuilder, final Map<String, String> uriVariables) {
         if (!queryParams.isEmpty()) {
             new ParamApplier(queryParams) {
                 @Override
                 protected void applyParam(String paramName, String[] paramValues) {
-                    uriComponentsBuilder.queryParam(paramName, paramValues);
+                    final String[] valueVariables = new String[paramValues.length];
+                    for (int i = 0; i < paramValues.length; i++) {
+                        valueVariables[i] = paramValues[i] == null ? null : addUriVariable(uriVariables, paramValues[i]);
+                    }
+                    uriComponentsBuilder.queryParam(addUriVariable(uriVariables, paramName), (Object[]) valueVariables);
                 }
             }.applyParams();
         }
+    }
+
+    private static String addUriVariable(final Map<String, String> uriVariables, final String value) {
+        final String variable = "{" + QUERY_PARAM_URI_VARIABLE_PREFIX + uriVariables.size() + "}";
+        uriVariables.put(variable, value);
+        return variable;
+    }
+
+    /**
+     * MockMvc fills the variables of a URI template in the order they appear, and expands the name of a repeated query
+     * parameter only once. Any other variable left in the URI, such as one that came with the value of a path parameter,
+     * takes the next unnamed path parameter.
+     */
+    private static Object[] orderUriVariables(final String uri, final Map<String, String> queryUriVariables, final Object[] unnamedPathParams) {
+        final List<Object> ordered = new ArrayList<>();
+        final Matcher matcher = PATH_PARAM_PATTERN.matcher(uri);
+        final Set<String> added = new HashSet<>();
+        int nextUnnamedPathParam = 0;
+        while (matcher.find()) {
+            final String value = queryUriVariables.get(matcher.group());
+            if (value != null) {
+                if (added.add(matcher.group())) {
+                    ordered.add(value);
+                }
+            } else if (nextUnnamedPathParam < unnamedPathParams.length) {
+                ordered.add(unnamedPathParams[nextUnnamedPathParam++]);
+            }
+        }
+        return ordered.toArray();
     }
 
     private void applyPathParams(
