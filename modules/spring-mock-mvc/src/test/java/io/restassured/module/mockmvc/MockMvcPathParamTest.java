@@ -249,6 +249,52 @@ public class MockMvcPathParamTest {
                 .body("content", equalTo("Hello, John! Today is today"));
     }
 
+    @Test
+    public void should_fail_with_get_method_when_fewer_unnamed_parameters_than_placeholders() {
+        assertThatThrownBy(() -> RestAssuredMockMvc.given()
+            .when()
+                .get("/users/{id}/{x}", "1"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Invalid number of path parameters. Expected 2, was 1. Undefined path parameters are: x.");
+    }
+
+    @Test
+    public void should_fail_with_get_method_when_named_parameter_leaves_a_placeholder_undefined() {
+        assertThatThrownBy(() -> RestAssuredMockMvc.given()
+                .pathParam("date", "2023-08-31")
+            .when()
+                .get("/greeting/{name}/{date}"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Invalid number of path parameters. Expected 2, was 1. Undefined path parameters are: name.");
+    }
+
+    @Test
+    public void should_succeed_with_get_method_when_unnamed_parameters_exactly_match_placeholders() {
+        RestAssuredMockMvc.given()
+            .when()
+                .get("/greeting/{name}/{date}", "John", "2023-08-31")
+            .then()
+                .body("content", equalTo("Hello, John! Today is 2023-08-31"));
+    }
+
+    @Test
+    public void should_succeed_with_get_method_when_there_are_extra_unnamed_parameters() {
+        RestAssuredMockMvc.given()
+            .when()
+                .get("/greeting/{name}", "John", "extra")
+            .then()
+                .body("content", equalTo("Hello, John!"));
+    }
+
+    @Test
+    public void should_succeed_with_get_method_when_path_has_no_placeholders() {
+        RestAssuredMockMvc.given()
+            .when()
+                .get("/greeting")
+            .then()
+                .body("content", equalTo("Hello, World!"));
+    }
+
     public record Name(String value) {
         @JsonValue
         public String value() {
