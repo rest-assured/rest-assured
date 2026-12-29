@@ -2027,7 +2027,12 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
             String allParamAsString = path.substring(indexOfQuestionMark + 1);
             String[] keyValueParams = allParamAsString.split("&");
             for (String keyValueParam : keyValueParams) {
-                String[] keyValue = split(keyValueParam, "=", 2);
+                // Split at the first '=' only: commons-lang's split drops empty tokens, so "filter==5" would become "filter" and "5".
+                // A pair of only '=' keeps the commons-lang split, which gives no tokens, so it behaves as before.
+                int indexOfEquals = keyValueParam.indexOf('=');
+                String[] keyValue = indexOfEquals < 0 || keyValueParam.chars().allMatch(c -> c == '=')
+                        ? split(keyValueParam, "=", 2)
+                        : new String[]{keyValueParam.substring(0, indexOfEquals), keyValueParam.substring(indexOfEquals + 1)};
                 String theKey;
                 Object theValue;
                 if (keyValue.length < 1 || keyValue.length > 2) {
