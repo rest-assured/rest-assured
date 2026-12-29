@@ -250,6 +250,29 @@ class RequestSpecificationImplSendTest {
         }
     }
 
+    // Issue 2117
+    @Test
+    void query_params_in_the_path_keep_equals_signs_in_their_values_and_an_empty_name() {
+        given().get("/x?filter==5&eq==");
+        assertThat(last().query()).isEqualTo("filter=%3D5&eq=%3D");
+
+        given().get("/x?=x");
+        assertThat(last().query()).isEqualTo("=x");
+
+        given().get("/x?a=b=c");
+        assertThat(last().query()).isEqualTo("a=b%3Dc");
+
+        // The same value given with queryParam(..)
+        given().queryParam("filter", "=5").get("/x");
+        assertThat(last().query()).isEqualTo("filter=%3D5");
+    }
+
+    @Test
+    void query_params_in_the_path_without_a_value_or_with_an_empty_value_are_sent_as_before() {
+        given().get("/x?z=1&w&e=&f=a%3Db");
+        assertThat(last().query()).isEqualTo("z=1&w&e=&f=a%253Db");
+    }
+
     @Test
     void patch_sends_query_params_in_the_uri_for_multipart_requests_and_bodies() {
         given().multiPart("part", "content").queryParam("q", "1").patch("/x?z=2").then().statusCode(200);
