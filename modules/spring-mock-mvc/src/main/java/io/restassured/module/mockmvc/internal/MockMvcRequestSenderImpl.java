@@ -405,12 +405,33 @@ class MockMvcRequestSenderImpl implements MockMvcRequestSender, MockMvcRequestAs
             final String pathParamContentType
     ) {
         final Matcher pathParamMatcher = PATH_PARAM_PATTERN.matcher(baseUri);
-        if (!pathParamMatcher.find()) {
+        final List<String> placeholderNames = new ArrayList<>();
+        while (pathParamMatcher.find()) {
+            placeholderNames.add(pathParamMatcher.group(1));
+        }
+
+        if (placeholderNames.isEmpty()) {
             return;
         }
 
         if (namedPathParams.isEmpty() && ArrayUtils.isEmpty(unnamedPathParams)) {
             throw new IllegalArgumentException("No values were found for the request's pathParams.");
+        }
+
+        final List<String> unnamedPlaceholderNames = new ArrayList<>();
+        for (String placeholderName : placeholderNames) {
+            if (!namedPathParams.containsKey(placeholderName)) {
+                unnamedPlaceholderNames.add(placeholderName);
+            }
+        }
+
+        final int unnamedPathParamCount = unnamedPathParams == null ? 0 : unnamedPathParams.length;
+        if (unnamedPathParamCount < unnamedPlaceholderNames.size()) {
+            final List<String> undefinedPathParams = unnamedPlaceholderNames.subList(unnamedPathParamCount, unnamedPlaceholderNames.size());
+            final int expectedPathParamCount = placeholderNames.size();
+            final int actualPathParamCount = expectedPathParamCount - unnamedPlaceholderNames.size() + unnamedPathParamCount;
+            throw new IllegalArgumentException("Invalid number of path parameters. Expected " + expectedPathParamCount + ", was " + actualPathParamCount +
+                    ". Undefined path parameters are: " + String.join(", ", undefinedPathParams) + ".");
         }
 
         final AtomicInteger nextUnnamedPathParamIndex = new AtomicInteger(0);
@@ -419,7 +440,7 @@ class MockMvcRequestSenderImpl implements MockMvcRequestSender, MockMvcRequestAs
                 return Optional.of(namedPathParams.get(param));
             }
 
-            if (unnamedPathParams.length > 0) {
+            if (nextUnnamedPathParamIndex.get() < unnamedPathParamCount) {
                 Object unnamedPathParam = unnamedPathParams[nextUnnamedPathParamIndex.getAndIncrement()];
                 return Optional.of(Serializer.serializeParameterIfNeeded(unnamedPathParam, pathParamContentType, config));
             }
@@ -428,12 +449,11 @@ class MockMvcRequestSenderImpl implements MockMvcRequestSender, MockMvcRequestAs
         };
 
         final Map<String, Object> uriVariables = new HashMap<>();
-        do {
-            final String paramName = pathParamMatcher.group(1);
+        for (String paramName : placeholderNames) {
             getPathParamValueFunction.apply(paramName).ifPresent(paramValue ->
                     uriVariables.put(paramName, paramValue)
             );
-        } while (pathParamMatcher.find());
+        }
 
         uriComponentsBuilder.uriVariables(uriVariables);
     }
