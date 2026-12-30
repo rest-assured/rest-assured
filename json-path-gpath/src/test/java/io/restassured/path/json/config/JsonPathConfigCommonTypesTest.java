@@ -93,6 +93,26 @@ class JsonPathConfigCommonTypesTest {
     }
 
     @Test
+    void legacy_default_gson_factory_works_without_an_explicit_config() {
+        JsonPath path = JsonPath.from("{ \"a\" : 1 }")
+                .using(new io.restassured.path.json.mapper.factory.DefaultGsonObjectMapperFactory());
+
+        assertThat(path.getInt("a")).isEqualTo(1);
+    }
+
+    @Test
+    void custom_gson_factory_of_the_legacy_type_is_used_by_json_path() {
+        AtomicInteger calls = new AtomicInteger();
+        io.restassured.path.json.mapper.factory.GsonObjectMapperFactory factory = (type, charset) -> {
+            calls.incrementAndGet();
+            return new Gson();
+        };
+
+        assertThat(new JsonPath("{ \"a\" : \"b\" }").using(factory).getObject("", Map.class)).containsEntry("a", "b");
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
     void custom_gson_factory_of_the_common_type_is_used_by_json_path() {
         AtomicInteger calls = new AtomicInteger();
         GsonObjectMapperFactory factory = (type, charset) -> {
