@@ -33,6 +33,7 @@ import io.restassured.path.json.mapper.factory.Jackson2ObjectMapperFactory;
 import io.restassured.path.json.mapper.factory.Jackson3ObjectMapperFactory;
 
 import java.io.*;
+import java.math.BigInteger;
 import java.net.URL;
 import java.util.*;
 import java.util.Map.Entry;
@@ -243,10 +244,12 @@ public class JsonPath {
         Object value = get(path);
         if (value instanceof Integer) {
             return (Integer) value;
-        } else if (value instanceof Short) {
-            return ((Short) value).intValue();
+        } else if (value instanceof Byte || value instanceof Short) {
+            return ((Number) value).intValue();
         } else if (value instanceof Long) {
-            return ((Long) value).intValue();
+            return Math.toIntExact((Long) value);
+        } else if (value instanceof BigInteger) {
+            return ((BigInteger) value).intValueExact();
         } else {
             return ObjectConverter.convertObjectTo(value, Integer.class);
         }
@@ -264,13 +267,20 @@ public class JsonPath {
         Object value = get(path);
         if (value instanceof Byte) {
             return (Byte) value;
-        } else if (value instanceof Long) {
-            return ((Long) value).byteValue();
-        } else if (value instanceof Integer) {
-            return ((Integer) value).byteValue();
+        } else if (value instanceof Short || value instanceof Integer || value instanceof Long) {
+            return toByteExact(((Number) value).longValue());
+        } else if (value instanceof BigInteger) {
+            return ((BigInteger) value).byteValueExact();
         } else {
             return ObjectConverter.convertObjectTo(value, Byte.class);
         }
+    }
+
+    private static byte toByteExact(long value) {
+        if (value < Byte.MIN_VALUE || value > Byte.MAX_VALUE) {
+            throw new ArithmeticException("Value " + value + " does not fit in a byte");
+        }
+        return (byte) value;
     }
 
     /**
@@ -285,13 +295,22 @@ public class JsonPath {
         Object value = get(path);
         if (value instanceof Short) {
             return (Short) value;
-        } else if (value instanceof Long) {
-            return ((Long) value).shortValue();
-        } else if (value instanceof Integer) {
-            return ((Integer) value).shortValue();
+        } else if (value instanceof Byte) {
+            return ((Byte) value).shortValue();
+        } else if (value instanceof Integer || value instanceof Long) {
+            return toShortExact(((Number) value).longValue());
+        } else if (value instanceof BigInteger) {
+            return ((BigInteger) value).shortValueExact();
         } else {
             return ObjectConverter.convertObjectTo(value, Short.class);
         }
+    }
+
+    private static short toShortExact(long value) {
+        if (value < Short.MIN_VALUE || value > Short.MAX_VALUE) {
+            throw new ArithmeticException("Value " + value + " does not fit in a short");
+        }
+        return (short) value;
     }
 
     /**
@@ -338,10 +357,10 @@ public class JsonPath {
         Object value = get(path);
         if (value instanceof Long) {
             return (Long) value;
-        } else if (value instanceof Short) {
-            return ((Short) value).longValue();
-        } else if (value instanceof Integer) {
-            return ((Integer) value).longValue();
+        } else if (value instanceof Byte || value instanceof Short || value instanceof Integer) {
+            return ((Number) value).longValue();
+        } else if (value instanceof BigInteger) {
+            return ((BigInteger) value).longValueExact();
         } else {
             return ObjectConverter.convertObjectTo(value, Long.class);
         }
