@@ -37,6 +37,7 @@ import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.hamcrest.Matchers.equalTo;
 
@@ -54,6 +55,17 @@ class ResponseAccessorsTest {
             exchange.getResponseHeaders().add("Set-Cookie", "JSESSIONID=abc");
             exchange.getResponseHeaders().add("Set-Cookie", "other=x");
             send(exchange, "application/json; charset=UTF-8", "{\"s\":\"åäö\"}");
+        });
+        server.createContext("/mixed-cookies", exchange -> {
+            exchange.getResponseHeaders().add("Set-Cookie", "");
+            exchange.getResponseHeaders().add("Set-Cookie", "a=1");
+            exchange.getResponseHeaders().add("Set-Cookie", "empty=");
+            exchange.getResponseHeaders().add("Set-Cookie", "");
+            send(exchange, "text/plain", "ok");
+        });
+        server.createContext("/empty-cookie", exchange -> {
+            exchange.getResponseHeaders().add("Set-Cookie", "");
+            send(exchange, "text/plain", "ok");
         });
         server.createContext("/html", exchange -> send(exchange, "text/html", "<html><body><p>x</p></body></html>"));
         server.start();
@@ -87,6 +99,28 @@ class ResponseAccessorsTest {
         assertThat(response.time()).isGreaterThanOrEqualTo(0);
         Map<?, ?> map = response.as(Map.class);
         assertThat(map).isEqualTo(Map.of("s", "åäö"));
+    }
+
+    @Test
+    void empty_cookie_headers_do_not_break_cookie_validation_or_accessors() {
+        Response response = given().get("/mixed-cookies").then().cookie("a", "1").cookie("empty", "").extract().response();
+
+        assertThat(response.getHeaders().getValues("Set-Cookie")).containsExactly("", "a=1", "empty=", "");
+        assertThat(response.cookies()).containsExactly(entry("a", "1"), entry("empty", ""));
+        assertThat(response.getDetailedCookies().size()).isEqualTo(2);
+        assertThat(response.asString()).isEqualTo("ok");
+    }
+
+    @Test
+    void a_response_with_only_an_empty_cookie_header_behaves_like_no_cookies() {
+        Response response = given().get("/empty-cookie");
+
+        assertThat(response.getDetailedCookies().exist()).isFalse();
+        assertThat(response.cookies()).isEmpty();
+        assertThatThrownBy(() -> response.then().cookie("missing", "value"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("missing");
+        assertThat(response.asString()).isEqualTo("ok");
     }
 
     @Test

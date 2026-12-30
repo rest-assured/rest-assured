@@ -128,15 +128,28 @@ public class CookieMatcherTest {
     }
 
     @Test public void
-    deals_with_empty_cookie_values() {
+    ignores_empty_cookie_headers_without_dropping_named_empty_values() {
         // Given
-        List<String> cookiesAsString = Arrays.asList("un=bob; domain=bob.com; path=/", "", "_session_id=asdfwerwersdfwere; domain=bob.com; path=/; HttpOnly");
+        List<String> cookiesAsString = Arrays.asList("un=bob; domain=bob.com; path=/", "", ";",
+                "_session_id=asdfwerwersdfwere; domain=bob.com; path=/; HttpOnly", "empty=");
 
         // When
         Cookies cookies = CookieMatcher.getCookies(cookiesAsString);
 
         // Then
         assertThat(cookies.size()).isEqualTo(3);
-        assertThat(cookies).anyMatch(java.util.Objects::isNull);
+        assertThat(cookies).noneMatch(java.util.Objects::isNull);
+        assertThat(cookies.getValue("un")).isEqualTo("bob");
+        assertThat(cookies.getValue("_session_id")).isEqualTo("asdfwerwersdfwere");
+        assertThat(cookies.get("empty")).isNotNull();
+        assertThat(cookies.getValue("empty")).isEmpty();
+    }
+
+    @Test public void
+    returns_no_cookies_for_an_empty_header() {
+        Cookies cookies = CookieMatcher.getCookies(List.of(""));
+
+        assertThat(cookies.exist()).isFalse();
+        assertThat(cookies.size()).isZero();
     }
 }

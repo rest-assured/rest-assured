@@ -94,7 +94,9 @@ public class CookieMatcher {
                     setCookieProperty(cookieBuilder, part, null);
                 }
             }
-            cookieList.add(cookieBuilder == null ? null : cookieBuilder.build());
+            if (cookieBuilder != null) {
+                cookieList.add(cookieBuilder.build());
+            }
         });
         return new Cookies(cookieList);
     }
