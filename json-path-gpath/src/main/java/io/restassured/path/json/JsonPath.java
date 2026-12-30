@@ -715,7 +715,7 @@ public class JsonPath {
      * @return a new JsonPath instance
      */
     public JsonPath using(GsonObjectMapperFactory factory) {
-        return new JsonPath(this, jsonPathConfig.gsonObjectMapperFactory(factory));
+        return new JsonPath(this, getJsonPathConfig().gsonObjectMapperFactory(factory));
     }
 
     /**
