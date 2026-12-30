@@ -25,6 +25,7 @@ import java.math.BigInteger;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class JsonPathNumberTest {
 
@@ -138,4 +139,60 @@ public class JsonPathNumberTest {
         assertThat(number, equalTo(new BigInteger("12345")));
     }
 
+    @Test public void
+    json_path_get_int_short_and_byte_throw_instead_of_truncating_out_of_range_values() {
+        // Given
+        final JsonPath jsonPath = new JsonPath("{\"id\":12345678901,\"count\":70000,\"code\":300}");
+
+        // When / Then
+        assertThrows(ArithmeticException.class, () -> jsonPath.getInt("id"));
+        assertThrows(ArithmeticException.class, () -> jsonPath.getShort("count"));
+        assertThrows(ArithmeticException.class, () -> jsonPath.getByte("code"));
+    }
+
+    @Test public void
+    json_path_get_int_short_and_byte_return_in_range_boundary_values() {
+        // Given
+        final JsonPath jsonPath = new JsonPath(
+                "{\"intMax\":" + Integer.MAX_VALUE + ",\"intMin\":" + Integer.MIN_VALUE +
+                ",\"shortMax\":" + Short.MAX_VALUE + ",\"shortMin\":" + Short.MIN_VALUE +
+                ",\"byteMax\":" + Byte.MAX_VALUE + ",\"byteMin\":" + Byte.MIN_VALUE + "}");
+
+        // When / Then
+        assertThat(jsonPath.getInt("intMax"), equalTo(Integer.MAX_VALUE));
+        assertThat(jsonPath.getInt("intMin"), equalTo(Integer.MIN_VALUE));
+        assertThat(jsonPath.getShort("shortMax"), equalTo(Short.MAX_VALUE));
+        assertThat(jsonPath.getShort("shortMin"), equalTo(Short.MIN_VALUE));
+        assertThat(jsonPath.getByte("byteMax"), equalTo(Byte.MAX_VALUE));
+        assertThat(jsonPath.getByte("byteMin"), equalTo(Byte.MIN_VALUE));
+    }
+
+    @Test public void
+    json_path_get_int_short_and_byte_throw_for_values_just_outside_their_range() {
+        // Given
+        final JsonPath jsonPath = new JsonPath(
+                "{\"intOver\":" + ((long) Integer.MAX_VALUE + 1) + ",\"intUnder\":" + ((long) Integer.MIN_VALUE - 1) +
+                ",\"shortOver\":" + (Short.MAX_VALUE + 1) + ",\"shortUnder\":" + (Short.MIN_VALUE - 1) +
+                ",\"byteOver\":" + (Byte.MAX_VALUE + 1) + ",\"byteUnder\":" + (Byte.MIN_VALUE - 1) + "}");
+
+        // When / Then
+        assertThrows(ArithmeticException.class, () -> jsonPath.getInt("intOver"));
+        assertThrows(ArithmeticException.class, () -> jsonPath.getInt("intUnder"));
+        assertThrows(ArithmeticException.class, () -> jsonPath.getShort("shortOver"));
+        assertThrows(ArithmeticException.class, () -> jsonPath.getShort("shortUnder"));
+        assertThrows(ArithmeticException.class, () -> jsonPath.getByte("byteOver"));
+        assertThrows(ArithmeticException.class, () -> jsonPath.getByte("byteUnder"));
+    }
+
+    @Test public void
+    json_path_get_int_short_byte_and_long_throw_arithmetic_exception_for_out_of_range_big_integer() {
+        // Given
+        final JsonPath jsonPath = new JsonPath("{\"big\":123456789012345678901234567890}");
+
+        // When / Then
+        assertThrows(ArithmeticException.class, () -> jsonPath.getInt("big"));
+        assertThrows(ArithmeticException.class, () -> jsonPath.getShort("big"));
+        assertThrows(ArithmeticException.class, () -> jsonPath.getByte("big"));
+        assertThrows(ArithmeticException.class, () -> jsonPath.getLong("big"));
+    }
 }

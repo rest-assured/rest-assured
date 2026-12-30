@@ -37,6 +37,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.hamcrest.collection.IsCollectionWithSize.hasSize;
 import static org.hamcrest.collection.IsEmptyCollection.empty;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @DisplayNameGeneration(ReplaceUnderscores.class)
 public class JsonPathTest {
@@ -288,10 +289,10 @@ public class JsonPathTest {
         assertThat(JsonPath.with(JSON).getInt("store.book[1].price"), equalTo(12));
         assertThat(JsonPath.with(JSON).getLong("store.book[1].price"), equalTo(12L));
 
-        // The atoms is stored as a long
-        assertThat(JsonPath.with(JSON).getByte("store.bicycle.atoms"), equalTo((byte) Long.MAX_VALUE));
-        assertThat(JsonPath.with(JSON).getShort("store.bicycle.atoms"), equalTo((short) Long.MAX_VALUE));
-        assertThat(JsonPath.with(JSON).getInt("store.bicycle.atoms"), equalTo((int) Long.MAX_VALUE));
+        // The atoms is stored as a long, so it doesn't fit in a byte, short or int
+        assertThrows(ArithmeticException.class, () -> JsonPath.with(JSON).getByte("store.bicycle.atoms"));
+        assertThrows(ArithmeticException.class, () -> JsonPath.with(JSON).getShort("store.bicycle.atoms"));
+        assertThrows(ArithmeticException.class, () -> JsonPath.with(JSON).getInt("store.bicycle.atoms"));
         assertThat(JsonPath.with(JSON).getLong("store.bicycle.atoms"), equalTo(Long.MAX_VALUE));
     }
 
