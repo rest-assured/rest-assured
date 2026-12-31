@@ -64,6 +64,15 @@ public class XmlDtdMatcherTest {
         assertThat(XmlDtdMatcher.matchesDtd("<!ELEMENT greeting (#PCDATA)>").matches(xml)).isTrue();
     }
 
+    /** A response decoded as UTF-8 can retain the byte order mark before the XML declaration. */
+    @Test public void
+    matches_xml_with_a_leading_byte_order_mark() {
+        // Keep the mark explicit so editors don't hide it in the test fixture.
+        String xml = "\uFEFF<?xml version=\"1.0\" encoding=\"UTF-8\"?><greeting>John</greeting>";
+
+        assertThat(XmlDtdMatcher.matchesDtd("<!ELEMENT greeting (#PCDATA)>").matches(xml)).isTrue();
+    }
+
     /** Verifies that a fixed attribute value survives writing a String DTD to disk. */
     @Test public void
     matches_non_ascii_attribute_value_in_string_dtd() {

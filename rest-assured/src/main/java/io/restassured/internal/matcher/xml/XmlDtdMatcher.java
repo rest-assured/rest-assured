@@ -108,8 +108,13 @@ public class XmlDtdMatcher extends BaseMatcher<String> {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             DocumentBuilder db = factory.newDocumentBuilder();
 
-            // WHY: The XML is already decoded. Its encoding declaration applies only to the original bytes.
-            Document doc = db.parse(new InputSource(new StringReader(XmlMatcherItem.toXml(item, "DTD"))));
+            // The XML is already decoded. Its encoding declaration applies only to the original bytes.
+            String xml = XmlMatcherItem.toXml(item, "DTD");
+            // WHY: The parser skips a byte order mark in a byte stream, but not in a Reader.
+            if (xml.startsWith("\uFEFF")) {
+                xml = xml.substring(1);
+            }
+            Document doc = db.parse(new InputSource(new StringReader(xml)));
             DOMSource source = new DOMSource(doc);
 
             //now use a transformer to add the DTD element
