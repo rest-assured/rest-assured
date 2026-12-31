@@ -42,6 +42,7 @@ import java.io.OutputStream;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 import static io.restassured.internal.common.assertion.AssertParameter.notNull;
 
@@ -55,9 +56,13 @@ public class XmlDtdMatcher extends BaseMatcher<String> {
         this.dtd = dtd;
     }
 
+    /**
+     * @param dtd the DTD supplied as text
+     * @return a matcher that writes the DTD in UTF-8 for the XML parser
+     */
     public static Matcher<String> matchesDtd(String dtd) {
         notNull(dtd, "dtd");
-        return new XmlDtdMatcher(dtd.getBytes());
+        return new XmlDtdMatcher(dtd.getBytes(StandardCharsets.UTF_8));
     }
 
     public static Matcher<String> matchesDtd(InputStream dtd) {
@@ -93,14 +98,23 @@ public class XmlDtdMatcher extends BaseMatcher<String> {
         return matchesDtd(stream);
     }
 
+    /**
+     * @param item the decoded XML string to validate
+     * @return true if the document matches the supplied DTD
+     */
     @Override
     public boolean matches(Object item) {
         try {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             DocumentBuilder db = factory.newDocumentBuilder();
 
-            //parse file into DOM
-            Document doc = db.parse(new ByteArrayInputStream(XmlMatcherItem.toXml(item, "DTD").getBytes()));
+            // The XML is already decoded. Its encoding declaration applies only to the original bytes.
+            String xml = XmlMatcherItem.toXml(item, "DTD");
+            // WHY: The parser skips a byte order mark in a byte stream, but not in a Reader.
+            if (xml.startsWith("\uFEFF")) {
+                xml = xml.substring(1);
+            }
+            Document doc = db.parse(new InputSource(new StringReader(xml)));
             DOMSource source = new DOMSource(doc);
 
             //now use a transformer to add the DTD element

@@ -21,6 +21,8 @@ import org.hamcrest.Matcher;
 import org.hamcrest.StringDescription;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.xml.sax.SAXParseException;
 
 import java.io.ByteArrayInputStream;
@@ -46,6 +48,38 @@ public class XmlDtdMatcherTest {
     @Test public void
     matches_xml_against_dtd_given_as_string() throws Exception {
         assertThat(XmlDtdMatcher.matchesDtd(dtd()).matches(VALID_XML)).isTrue();
+    }
+
+    /**
+     * The XML has already been decoded, even when its declaration differs from the JVM default.
+     *
+     * @param encoding the original encoding declared by the document
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"UTF-8", "UTF-16"})
+    public void matches_non_ascii_xml_regardless_of_declared_encoding(String encoding) {
+        // UTF-16 exposes an unwanted byte conversion even on a UTF-8 JVM.
+        String xml = "<?xml version=\"1.0\" encoding=\"" + encoding + "\"?><greeting>Grüße</greeting>";
+
+        assertThat(XmlDtdMatcher.matchesDtd("<!ELEMENT greeting (#PCDATA)>").matches(xml)).isTrue();
+    }
+
+    /** A response decoded as UTF-8 can retain the byte order mark before the XML declaration. */
+    @Test public void
+    matches_xml_with_a_leading_byte_order_mark() {
+        // Keep the mark explicit so editors don't hide it in the test fixture.
+        String xml = "\uFEFF<?xml version=\"1.0\" encoding=\"UTF-8\"?><greeting>John</greeting>";
+
+        assertThat(XmlDtdMatcher.matchesDtd("<!ELEMENT greeting (#PCDATA)>").matches(xml)).isTrue();
+    }
+
+    /** Verifies that a fixed attribute value survives writing a String DTD to disk. */
+    @Test public void
+    matches_non_ascii_attribute_value_in_string_dtd() {
+        // Use character references so only the DTD contains non-ASCII characters.
+        String dtd = "<!ELEMENT greeting EMPTY><!ATTLIST greeting name CDATA #FIXED 'Grüße'>";
+
+        assertThat(XmlDtdMatcher.matchesDtd(dtd).matches("<greeting name='Gr&#252;&#223;e'/>")).isTrue();
     }
 
     @Test public void
