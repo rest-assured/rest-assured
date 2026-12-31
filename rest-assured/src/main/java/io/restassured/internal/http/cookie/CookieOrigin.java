@@ -25,7 +25,7 @@ import java.net.URI;
  *
  * @param host   the host of the request, in lower case, or {@code null} if it can't be read, in which case the request
  *               keeps and sends no cookies
- * @param path   the path of the request
+ * @param path   the path of the request, still percent-encoded
  * @param secure whether the request is sent over https
  */
 public record CookieOrigin(String host, String path, boolean secure) {
@@ -34,7 +34,7 @@ public record CookieOrigin(String host, String path, boolean secure) {
      * @return the origin of a request to this URI
      */
     public static CookieOrigin of(URI uri) {
-        String path = uri.getPath();
+        String path = uri.getRawPath();
         return new CookieOrigin(Origin.host(uri), path == null || path.isEmpty() ? "/" : path, "https".equalsIgnoreCase(uri.getScheme()));
     }
 }

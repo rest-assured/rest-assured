@@ -59,6 +59,13 @@ class KeptCookiesTest {
     }
 
     @Test
+    void a_cookie_with_a_percent_encoded_path_is_sent() {
+        cookies.store(response("a=1; Path=/my%20app"), URI.create("http://www.example.com/login"));
+
+        assertThat(cookies.cookieHeader(URI.create("http://www.example.com/my%20app/home"))).isEqualTo("a=1");
+    }
+
+    @Test
     void a_cookie_without_a_value_is_sent_as_its_name() {
         cookies.store(response("a"), URI.create("http://www.example.com/"));
 
