@@ -28,7 +28,10 @@ import io.restassured.specification.FilterableRequestSpecification;
 import io.restassured.specification.MultiPartSpecification;
 import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static io.restassured.RestAssured.given;
@@ -98,6 +101,17 @@ class ObjectMappingCallersTest {
         Greeting greeting = jsonResponse().as(Greeting.class, ObjectMapperType.JSONB);
 
         assertThat(greeting.getLastName()).isEqualTo("Doe");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ObjectMapperType.class, names = {"JSONB", "JOHNZON"})
+    void response_is_deserialized_with_the_charset_from_the_content_type(ObjectMapperType mapperType) {
+        Response response = new ResponseBuilder()
+                .setContentType("application/json; charset=ISO-8859-1")
+                .setBody("{\"firstName\":\"Jöhn\"}".getBytes(StandardCharsets.ISO_8859_1))
+                .build();
+
+        assertThat(response.as(Greeting.class, mapperType).getFirstName()).isEqualTo("Jöhn");
     }
 
     @Test

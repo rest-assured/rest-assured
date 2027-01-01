@@ -37,12 +37,10 @@ final class MapperSupport {
         return object == null ? Object.class : object.getClass();
     }
 
-    /**
-     * A reader of the body stream with the platform default charset, as Groovy's {@code withReader(InputStream, ..)} that
-     * the Johnzon and JSON-B mappers used to read the body with.
-     */
-    static Reader platformCharsetReader(ObjectMapperDeserializationContext context) {
-        return new InputStreamReader(context.getDataToDeserialize().asInputStream(), Charset.defaultCharset());
+    static Reader bodyReader(ObjectMapperDeserializationContext context) {
+        String charset = context.getCharset();
+        Charset encoding = charset == null ? Charset.defaultCharset() : Charset.forName(charset);
+        return new InputStreamReader(context.getDataToDeserialize().asInputStream(), encoding);
     }
 
     /**

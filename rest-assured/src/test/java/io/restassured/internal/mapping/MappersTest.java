@@ -259,12 +259,12 @@ class MappersTest {
     }
 
     @Test
-    void johnzon_and_jsonb_mappers_read_the_body_stream_with_the_platform_default_charset() {
+    void johnzon_and_jsonb_mappers_use_the_platform_default_charset_when_no_charset_is_set() {
         byte[] latin1 = "{\"firstName\":\"Jöhn\",\"lastName\":\"Doe\"}".getBytes(StandardCharsets.ISO_8859_1);
         String expectedFirstName = new String("Jöhn".getBytes(StandardCharsets.ISO_8859_1), Charset.defaultCharset());
 
-        Object johnzon = new JohnzonMapper(new DefaultJohnzonObjectMapperFactory()).deserialize(deserializationContext(latin1, Greeting.class, "ISO-8859-1"));
-        Object jsonb = new JsonbMapper(new DefaultYassonObjectMapperFactory()).deserialize(deserializationContext(latin1, Greeting.class, "ISO-8859-1"));
+        Object johnzon = new JohnzonMapper(new DefaultJohnzonObjectMapperFactory()).deserialize(deserializationContext(latin1, Greeting.class, null));
+        Object jsonb = new JsonbMapper(new DefaultYassonObjectMapperFactory()).deserialize(deserializationContext(latin1, Greeting.class, null));
 
         assertThat(((Greeting) johnzon).getFirstName()).isEqualTo(expectedFirstName);
         assertThat(((Greeting) jsonb).getFirstName()).isEqualTo(expectedFirstName);
