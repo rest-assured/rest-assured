@@ -37,7 +37,7 @@ public class JsonbMapper implements ObjectMapper {
     public Object deserialize(ObjectMapperDeserializationContext context) {
         Type type = context.getType();
         try (Jsonb mapper = factory.create(type, context.getCharset());
-             Reader reader = MapperSupport.platformCharsetReader(context)) {
+             Reader reader = MapperSupport.bodyReader(context)) {
             return mapper.fromJson(reader, type);
         } catch (Exception e) {
             throw new RuntimeException(e);

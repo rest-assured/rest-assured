@@ -40,7 +40,7 @@ public class JohnzonMapper implements ObjectMapper {
     public Object deserialize(ObjectMapperDeserializationContext context) {
         Type type = context.getType();
         try (Mapper mapper = factory.create(type, context.getCharset());
-             Reader reader = MapperSupport.platformCharsetReader(context)) {
+             Reader reader = MapperSupport.bodyReader(context)) {
             return mapper.readObject(reader, type);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
