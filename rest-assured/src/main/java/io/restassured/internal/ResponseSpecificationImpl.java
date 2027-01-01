@@ -645,7 +645,10 @@ public class ResponseSpecificationImpl implements FilterableResponseSpecificatio
                 } else if (contentType instanceof String) {
                     String normalizedExpectedContentType = normalizeContentType((String) contentType);
                     String normalizedActualContentType = normalizeContentType(actualContentType);
-                    if (!StringUtils.startsWithIgnoreCase(normalizedActualContentType, normalizedExpectedContentType)) {
+                    boolean matches = normalizedExpectedContentType.indexOf(';') >= 0
+                            ? StringUtils.startsWithIgnoreCase(normalizedActualContentType, normalizedExpectedContentType)
+                            : normalizedExpectedContentType.equalsIgnoreCase(StringUtils.substringBefore(normalizedActualContentType, ';'));
+                    if (!matches) {
                         errors.add(error(String.format("Expected content-type \"%s\" doesn't match actual content-type \"%s\".\n", contentType, actualContentType)));
                     }
                 } else {
