@@ -27,6 +27,8 @@ import io.restassured.response.Response;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -37,6 +39,7 @@ import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.hamcrest.Matchers.equalTo;
 
@@ -149,6 +152,25 @@ class ResponseAccessorsTest {
                 .setCookies(new Cookies(new Cookie.Builder("JSESSIONID", "abc").build())).build();
 
         assertThat(response.sessionId()).isEqualTo("abc");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"application/jsonl", "application/json-seq", "application/json-patch+json"})
+    void rejects_different_media_types_with_a_shared_prefix(String actual) {
+        server.createContext("/custom-json", exchange -> send(exchange, actual + "; charset=UTF-8", "x"));
+
+        assertThatThrownBy(() -> given().get("/custom-json").then().contentType("application/json"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("Expected content-type \"application/json\" doesn't match actual content-type");
+    }
+
+    @Test
+    void string_content_type_preserves_case_whitespace_and_charset_handling() {
+        given().get("/json").then().contentType(" Application/JSON ");
+        given().get("/json").then().contentType("application/json; CHARSET=utf-8");
+
+        assertThatThrownBy(() -> given().get("/json").then().contentType("application/json; charset=ISO-8859-1"))
+                .isInstanceOf(AssertionError.class);
     }
 
     private static void send(HttpExchange exchange, String contentType, String body) throws IOException {
