@@ -205,7 +205,7 @@ public class JsonPath {
      */
     public <T> T get(String path) {
         final JSONAssertion jsonAssertion = createJsonAssertion(path, params);
-        final Object json = jsonParser.parseWith(createConfigurableJsonSlurper());
+        final Object json = jsonParser.parseWith(getJsonPathConfig());
         return (T) jsonAssertion.getResult(json, null);
     }
 
@@ -941,10 +941,10 @@ public class JsonPath {
     private JsonParser parseInputStream(final InputStream stream) {
         return new JsonParser() {
             @Override
-            public Object doParseWith(final ConfigurableJsonSlurper slurper) {
+            public Object doParseWith(final ConfigurableJsonSlurper slurper, final JsonPathConfig config) {
                 return new ExceptionCatcher() {
                     protected Object method() throws Exception {
-                        return slurper.parse(toReader(stream));
+                        return slurper.parse(toReader(stream, config.charset()));
                     }
                 }.invoke();
             }
@@ -954,7 +954,7 @@ public class JsonPath {
     private JsonParser parseReader(final Reader reader) {
         return new JsonParser() {
             @Override
-            public Object doParseWith(final ConfigurableJsonSlurper slurper) {
+            public Object doParseWith(final ConfigurableJsonSlurper slurper, final JsonPathConfig config) {
                 return new ExceptionCatcher() {
                     protected Object method() throws Exception {
                         return slurper.parse(reader);
@@ -967,10 +967,12 @@ public class JsonPath {
     private JsonParser parseFile(final File file) {
         return new JsonParser() {
             @Override
-            public Object doParseWith(final ConfigurableJsonSlurper slurper) {
+            public Object doParseWith(final ConfigurableJsonSlurper slurper, final JsonPathConfig config) {
                 return new ExceptionCatcher() {
                     protected Object method() throws Exception {
-                        return slurper.parse(new FileReader(file));
+                        try (InputStream stream = new FileInputStream(file)) {
+                            return slurper.parse(toReader(stream, config.charset()));
+                        }
                     }
                 }.invoke();
             }
@@ -980,7 +982,7 @@ public class JsonPath {
     private JsonParser parseText(final String text) {
         return new JsonParser() {
             @Override
-            public Object doParseWith(final ConfigurableJsonSlurper slurper) {
+            public Object doParseWith(final ConfigurableJsonSlurper slurper, final JsonPathConfig config) {
                 return new ExceptionCatcher() {
                     protected Object method() throws Exception {
                         return slurper.parseText(text);
@@ -993,20 +995,21 @@ public class JsonPath {
     private JsonParser parseURL(final URL url) {
         return new JsonParser() {
             @Override
-            public Object doParseWith(final ConfigurableJsonSlurper slurper) {
+            public Object doParseWith(final ConfigurableJsonSlurper slurper, final JsonPathConfig config) {
                 return new ExceptionCatcher() {
                     protected Object method() throws Exception {
-                        return slurper.parse(toReader(url.openStream()));
+                        try (InputStream stream = url.openStream()) {
+                            return slurper.parse(toReader(stream, config.charset()));
+                        }
                     }
                 }.invoke();
             }
         };
     }
 
-    private BufferedReader toReader(InputStream in) {
-        final JsonPathConfig cfg = getJsonPathConfig();
+    private BufferedReader toReader(InputStream in, String charset) {
         try {
-            return new BufferedReader(new InputStreamReader(in, cfg.charset()));
+            return new BufferedReader(new InputStreamReader(in, charset));
         } catch (UnsupportedEncodingException e) {
             throw new IllegalArgumentException("Charset is invalid", e);
         }
@@ -1027,7 +1030,7 @@ public class JsonPath {
 
     public <T> T getJsonObject(String path) {
         final JSONAssertion jsonAssertion = createJsonAssertion(path, params);
-        final Object json = jsonParser.parseWith(createConfigurableJsonSlurper());
+        final Object json = jsonParser.parseWith(getJsonPathConfig());
         return (T) jsonAssertion.getAsJsonObject(json);
     }
 
@@ -1043,11 +1046,6 @@ public class JsonPath {
         return jsonAssertion;
     }
 
-    private ConfigurableJsonSlurper createConfigurableJsonSlurper() {
-        JsonPathConfig cfg = getJsonPathConfig();
-        return new ConfigurableJsonSlurper(cfg.numberReturnType(), cfg.numberLengthLimit());
-    }
-
     private JsonPathConfig getJsonPathConfig() {
         if (jsonPathConfig != null) {
             return jsonPathConfig;
@@ -1059,14 +1057,16 @@ public class JsonPath {
     private abstract class JsonParser {
         private Object json;
 
-        public final Object parseWith(ConfigurableJsonSlurper slurper) {
+        public final Object parseWith(JsonPathConfig config) {
             if (json == null) {
-                json = doParseWith(slurper);
+                ConfigurableJsonSlurper slurper =
+                        new ConfigurableJsonSlurper(config.numberReturnType(), config.numberLengthLimit());
+                json = doParseWith(slurper, config);
             }
             return json;
         }
 
-        abstract Object doParseWith(ConfigurableJsonSlurper slurper);
+        abstract Object doParseWith(ConfigurableJsonSlurper slurper, JsonPathConfig config);
 
     }
 
@@ -1078,7 +1078,7 @@ public class JsonPath {
     }
 
     private String toJsonString() {
-        final Object json = jsonParser.parseWith(createConfigurableJsonSlurper());
+        final Object json = jsonParser.parseWith(getJsonPathConfig());
         final String jsonString;
         if (json instanceof Map) {
             jsonString = JsonOutput.toJson((Map) json);
