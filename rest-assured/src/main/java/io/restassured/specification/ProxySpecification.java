@@ -16,6 +16,10 @@
 
 package io.restassured.specification;
 
+import java.io.ByteArrayOutputStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+
 import io.restassured.internal.common.assertion.AssertParameter;
 import org.apache.commons.lang3.StringUtils;
 
@@ -89,6 +93,54 @@ public class ProxySpecification {
      */
     public static ProxySpecification port(int port) {
         return new ProxySpecification(DEFAULT_HOST, port, DEFAULT_SCHEME, DEFAULT_USERNAME, DEFAULT_PASSWORD);
+    }
+
+    /**
+     * Create a ProxySpecification from a proxy URI, including any user name and password
+     * in the URI user-info. Percent-encoded characters in the user name and password are
+     * decoded as UTF-8; a literal {@code +} is kept as is.
+     *
+     * @param uri The proxy URI, for example {@code http://user:password@proxy:9090}.
+     * @return A new ProxySpecification instance
+     */
+    public static ProxySpecification uri(URI uri) {
+        AssertParameter.notNull(uri, "Proxy URI");
+        String username = null;
+        String password = null;
+        String userInfo = uri.getRawUserInfo();
+        if (userInfo != null) {
+            int separator = userInfo.indexOf(':');
+            if (separator >= 0) {
+                username = percentDecode(userInfo.substring(0, separator));
+                password = percentDecode(userInfo.substring(separator + 1));
+            } else {
+                username = percentDecode(userInfo);
+            }
+        }
+        return new ProxySpecification(uri.getHost(), uri.getPort(), uri.getScheme(), username, password);
+    }
+
+    private static String percentDecode(String value) {
+        if (value.indexOf('%') < 0) {
+            return value;
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(value.length());
+        for (int i = 0; i < value.length();) {
+            int codePoint = value.codePointAt(i);
+            if (codePoint == '%' && i + 2 < value.length()) {
+                int high = Character.digit(value.charAt(i + 1), 16);
+                int low = Character.digit(value.charAt(i + 2), 16);
+                if (high >= 0 && low >= 0) {
+                    bytes.write((high << 4) + low);
+                    i += 3;
+                    continue;
+                }
+            }
+            byte[] encoded = new String(Character.toChars(codePoint)).getBytes(StandardCharsets.UTF_8);
+            bytes.write(encoded, 0, encoded.length);
+            i += Character.charCount(codePoint);
+        }
+        return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
     }
 
     /**

@@ -371,7 +371,7 @@ public final class RestAssuredClient {
          */
         public Builder proxy(URI uri) {
             notNull(uri, "Proxy URI");
-            return proxy(new ProxySpecification(uri.getHost(), uri.getPort(), uri.getScheme()));
+            return proxy(ProxySpecification.uri(uri));
         }
 
         /**
