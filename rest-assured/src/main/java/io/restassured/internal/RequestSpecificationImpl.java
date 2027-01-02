@@ -1086,7 +1086,7 @@ public class RequestSpecificationImpl implements FilterableRequestSpecification 
     @Override
     public RequestSpecification proxy(URI uri) {
         notNull(uri, String.class);
-        return proxy(new ProxySpecification(uri.getHost(), uri.getPort(), uri.getScheme()));
+        return proxy(ProxySpecification.uri(uri));
     }
 
     @Override
