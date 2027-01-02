@@ -2040,7 +2040,7 @@ public class RestAssured {
         if (uri == null) {
             throw new IllegalArgumentException("Proxy URI cannot be null");
         }
-        proxy(new ProxySpecification(uri.getHost(), uri.getPort(), uri.getScheme()));
+        proxy(ProxySpecification.uri(uri));
     }
 
     /**
